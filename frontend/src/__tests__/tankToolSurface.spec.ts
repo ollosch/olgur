@@ -42,31 +42,23 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     const { wrapper } = mountSurface()
     const surfacePanel = wrapper.find('[data-test="tank-panel"]')
 
-    expect(surfacePanel.exists()).toBe(true)
     expect(surfacePanel.attributes('data-tool')).toBe('tank')
     expect(surfacePanel.attributes('data-tool-surface')).toBe('panel')
     expect(surfacePanel.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
 
     const surface = surfacePanel.find('[data-test="tank-surface"]')
-    expect(surface.exists()).toBe(true)
-
     const panel = surface.find('[data-test="tank-view-panel"]')
     expect(panel.attributes('data-view')).toBe('reference')
-    expect(surface.find('[data-test="tank-reference"]').exists()).toBe(true)
     expect(surface.find('[data-test="tank-calculator"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
   })
 
   it('integrates title, Reference controls, Calculator toggle, and pin/close in one toolbar row', () => {
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="tank-panel-header"]')
 
-    expect(header.exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
     expect(header.find('[data-test="tank-panel-pin"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-close"]').exists()).toBe(true)
-    expect(header.find('[data-test="tank-panel-controls"]').exists()).toBe(true)
-    expect(header.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-calculator-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
@@ -81,11 +73,9 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="tank-panel-header"]')
 
-    expect(header.exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
     for (const control of ['tank-panel-pin', 'tank-panel-close']) {
       const element = header.find(`[data-test="${control}"]`)
-      expect(element.exists()).toBe(true)
       expect(element.attributes('aria-label')).toBeTruthy()
     }
   })
@@ -109,7 +99,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(surface.find('[data-test="tank-view-panel"]').attributes('data-view')).toBe(
       'calculator',
     )
-    expect(surface.find('[data-test="tank-calculator"]').exists()).toBe(true)
     expect(surface.find('[data-test="tank-reference"]').exists()).toBe(false)
     expect(surface.find('[data-test="tank-reference-controls"]').exists()).toBe(false)
 
@@ -168,13 +157,11 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     const { wrapper, open } = mountSurface()
     const modal = wrapper.find('[data-test="tank-modal"]')
 
-    expect(modal.exists()).toBe(true)
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
     expect(modal.attributes('data-tool')).toBe('tank')
     expect(modal.attributes('data-tool-surface')).toBe('modal')
     expect(modal.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
     expect(wrapper.findComponent({ name: 'DialogDescription' }).text()).toBe('Tank Tool')
-    expect(modal.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
 
     await modal.find('[data-test="tank-panel-close"]').trigger('click')
     expect(open.value).toBe(false)

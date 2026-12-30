@@ -120,7 +120,9 @@ describe('RetrofixEditor', () => {
     const wrapper = mountEditor()
     await flushPromises()
 
-    expect(wrapper.find('[data-test="no-draft-notice"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="no-draft-notice"]').text()).toContain(
+      'No draft Rule is available',
+    )
     expect(wrapper.text()).not.toContain('Released version and current draft are identical.')
   })
 
@@ -138,7 +140,9 @@ describe('RetrofixEditor', () => {
     await flushPromises()
 
     expect(wrapper.findAll('textarea')).toHaveLength(2)
-    expect(wrapper.find('[data-test="identical-notice"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="identical-notice"]').text()).toContain(
+      'Released and draft content are now identical.',
+    )
 
     releasedContent.value = 'draft tex'
     await flushPromises()

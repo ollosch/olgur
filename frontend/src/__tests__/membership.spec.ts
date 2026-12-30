@@ -23,41 +23,17 @@ vi.mock('@/composables/useApi', () => ({
 
 import { useMembershipStore } from '@/stores/membership'
 import { useSystemStore } from '@/stores/system'
+import {
+  makeMembership as sharedMembership,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
 import type {
   DiscoverableSystem,
-  Membership,
   MembershipWithUser,
   Subscription,
-  System,
 } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function makeMembership(systemId: string): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: { bookmarks: [] },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeSystem(id: string, name: string): System {
-  return {
-    id,
-    slug: id,
-    name,
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
 
 function makeDiscoverable(id: string, name: string): DiscoverableSystem {
   return {
@@ -108,74 +84,57 @@ describe('useMembershipStore', () => {
     mockPut.mockReset()
   })
 
-  describe('fetchMemberships', () => {
-    it('indexes memberships by system id', async () => {
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeMembership('sys1')] } })
-
-      const membershipStore = useMembershipStore()
-      await membershipStore.fetchMemberships()
-
-      expect(mockGet).toHaveBeenCalledWith('/me/memberships')
-      expect(membershipStore.membershipsBySystem['sys1']).toEqual(makeMembership('sys1'))
-    })
-  })
-
-  describe('fetchSubscriptions', () => {
-    it('indexes subscriptions by module id', async () => {
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeSubscription('mod1')] } })
-
-      const membershipStore = useMembershipStore()
-      await membershipStore.fetchSubscriptions()
-
-      expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
-      expect(membershipStore.subscriptions['mod1']).toEqual({ id: 'sub-mod1', editor: false })
-    })
-  })
-
-  describe('home system sections', () => {
-    it('lists member systems from memberships', () => {
-      const systemStore = useSystemStore()
-      systemStore.systems = [makeSystem('sys1', 'Zebra'), makeSystem('sys2', 'Alpha')]
-
-      const membershipStore = useMembershipStore()
-      membershipStore.membershipsBySystem = {
-        sys1: makeMembership('sys1'),
-        sys2: makeMembership('sys2'),
+  it('indexes fetched memberships by system id and subscriptions by module id', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/me/memberships') {
+        return Promise.resolve({ ok: true, data: { data: [sharedMembership('sys1', { bookmarks: [] })] } })
       }
-
-      expect(membershipStore.memberSystems.map((s) => s.name)).toEqual(['Zebra', 'Alpha'])
+      if (url === '/me/subscriptions') {
+        return Promise.resolve({ ok: true, data: { data: [makeSubscription('mod1')] } })
+      }
+      return Promise.resolve({ ok: false, errors: {} })
     })
 
-    it('lists discoverable systems the user is not a member of', () => {
-      const systemStore = useSystemStore()
-      systemStore.systems = [makeSystem('sys1', 'Mine')]
-      systemStore.discoverableSystems = [
-        makeDiscoverable('sys1', 'Mine'),
-        makeDiscoverable('sys3', 'Public Game'),
-      ]
+    const membershipStore = useMembershipStore()
+    await membershipStore.fetchMemberships()
+    await membershipStore.fetchSubscriptions()
 
-      const membershipStore = useMembershipStore()
-      membershipStore.membershipsBySystem = { sys1: makeMembership('sys1') }
+    expect(mockGet).toHaveBeenCalledWith('/me/memberships')
+    expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
+    expect(membershipStore.membershipsBySystem['sys1']).toEqual(
+      sharedMembership('sys1', { bookmarks: [] }),
+    )
+    expect(membershipStore.subscriptions['mod1']).toEqual({ id: 'sub-mod1', editor: false })
+  })
 
-      expect(membershipStore.otherSystems.map((s) => s.id)).toEqual(['sys3'])
-      expect(membershipStore.memberSystems.map((s) => s.id)).toEqual(['sys1'])
-    })
+  it('orders member systems and excludes memberships and null entries from discoverable systems', () => {
+    const systemStore = useSystemStore()
+    systemStore.systems = [
+      sharedSystem('sys1', { name: 'Zebra', config: null }),
+      sharedSystem('sys2', { name: 'Alpha', config: null }),
+      sharedSystem('sys3', { name: 'Omega', config: null }),
+    ]
+    systemStore.discoverableSystems = [
+      makeDiscoverable('sys1', 'Mine'),
+      makeDiscoverable('sys3', 'Public Game'),
+      makeDiscoverable('sys4', 'Alpha Public'),
+    ]
 
-    it('treats a null membership entry as not a member', () => {
-      const systemStore = useSystemStore()
-      systemStore.discoverableSystems = [makeDiscoverable('sys3', 'Public Game')]
+    const membershipStore = useMembershipStore()
+    membershipStore.membershipsBySystem = {
+      sys1: sharedMembership('sys1', { bookmarks: [] }),
+      sys2: null,
+      sys3: null,
+    }
 
-      const membershipStore = useMembershipStore()
-      membershipStore.membershipsBySystem = { sys1: null, sys3: null }
-
-      expect(membershipStore.otherSystems.map((s) => s.id)).toEqual(['sys3'])
-    })
+    expect(membershipStore.memberSystems.map((s) => s.name)).toEqual(['Zebra'])
+    expect(membershipStore.otherSystems.map((s) => s.id)).toEqual(['sys4', 'sys3'])
   })
 
   describe('joinSystem', () => {
     it('posts a self-join without a payload and refreshes memberships, subscriptions, and systems without relying on the redacted join response config', async () => {
       const joinResponse = makeAdminMembership()
-      const joined = makeMembership('sys1')
+      const joined = sharedMembership('sys1', { bookmarks: [] })
       const coreSubscription = makeSubscription('mod-core')
 
       mockPost.mockResolvedValue({ ok: true, data: { data: joinResponse } })
@@ -221,7 +180,7 @@ describe('useMembershipStore', () => {
       mockPost.mockResolvedValue({ ok: true, data: { data: subscription } })
       mockGet.mockImplementation((url: string) => {
         if (url === '/me/memberships') {
-          return Promise.resolve({ ok: true, data: { data: [makeMembership('sys1')] } })
+          return Promise.resolve({ ok: true, data: { data: [sharedMembership('sys1', { bookmarks: [] })] } })
         }
         if (url === '/me/subscriptions') {
           return Promise.resolve({ ok: true, data: { data: [subscription] } })
@@ -259,7 +218,7 @@ describe('useMembershipStore', () => {
             data: {
               data: [
                 {
-                  ...makeMembership('sys1'),
+                  ...sharedMembership('sys1', { bookmarks: [] }),
                   config: { selected_module_id: null },
                 },
               ],
@@ -297,7 +256,7 @@ describe('useMembershipStore', () => {
   describe('updateMembership', () => {
     it('patches the membership config and updates local state', async () => {
       const updated = {
-        ...makeMembership('sys1'),
+        ...sharedMembership('sys1', { bookmarks: [] }),
         config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }] },
       }
       mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
@@ -316,7 +275,7 @@ describe('useMembershipStore', () => {
     it('patches only terrain_chart and retains the other config keys returned by the server', async () => {
       const terrainChart = { pto: true, dto: false, bookmarks: ['b-woods'] }
       const updated = {
-        ...makeMembership('sys1'),
+        ...sharedMembership('sys1', { bookmarks: [] }),
         config: {
           bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
           sop: { hidden_topics: ['night'] },
@@ -344,7 +303,7 @@ describe('useMembershipStore', () => {
     it('patches only sop hidden_topics without sending terrain_chart', async () => {
       const terrainChart = { pto: true, dto: true, bookmarks: ['g-cave'] }
       const updated = {
-        ...makeMembership('sys1'),
+        ...sharedMembership('sys1', { bookmarks: [] }),
         config: {
           bookmarks: [],
           sop: { hidden_topics: ['night'] },
@@ -370,7 +329,7 @@ describe('useMembershipStore', () => {
   describe('selectModule', () => {
     it('patches selected_module_id on the membership config', async () => {
       const updated = {
-        ...makeMembership('sys1'),
+        ...sharedMembership('sys1', { bookmarks: [] }),
         config: { bookmarks: [], selected_module_id: 'mod2' },
       }
       mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
@@ -386,7 +345,7 @@ describe('useMembershipStore', () => {
 
     it('clears selected_module_id when passed null', async () => {
       const updated = {
-        ...makeMembership('sys1'),
+        ...sharedMembership('sys1', { bookmarks: [] }),
         config: { bookmarks: [], selected_module_id: null },
       }
       mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })

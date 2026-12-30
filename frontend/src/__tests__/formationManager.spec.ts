@@ -5,21 +5,11 @@ vi.mock('vue-sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import {
   FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY,

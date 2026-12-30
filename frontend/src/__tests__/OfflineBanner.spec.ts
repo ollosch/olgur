@@ -37,7 +37,7 @@ describe('OfflineBanner', () => {
 
     online.online.value = false
     await nextTick()
-    expect(wrapper.find('[data-test="offline-banner"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="offline-banner"]').text()).toContain('You are offline')
 
     await wrapper.find('[data-test="offline-banner-dismiss"]').trigger('click')
     expect(wrapper.find('[data-test="offline-banner"]').exists()).toBe(false)
@@ -47,7 +47,7 @@ describe('OfflineBanner', () => {
     online.online.value = false
     await nextTick()
 
-    expect(wrapper.find('[data-test="offline-banner"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="offline-banner"]').text()).toContain('You are offline')
   })
 
   it('re-shows when the reader state changes', async () => {

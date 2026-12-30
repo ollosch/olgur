@@ -22,66 +22,14 @@ vi.mock('@/composables/useApi', () => ({
 
 import SystemDetailView from '@/views/SystemDetailView.vue'
 import { useSystemStore } from '@/stores/system'
-import type {
-  System,
-  Module,
-  ModulePermissions,
-  SystemPermissions,
-  Subscription,
-  ManifestEntry,
-} from '@/types/domain'
+import {
+  makeModule as sharedModule,
+  makePermissions,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
+import type { System, Module, Subscription, ManifestEntry } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': false,
-  'content.view_released': false,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
-
-const noSystemPermissions: SystemPermissions = {
-  'system.manage': false,
-  'membership.manage': false,
-  'module.create': false,
-}
-
-function makeSystem(overrides: Partial<System> = {}): System {
-  return {
-    id: 'sys1',
-    slug: 'sys-one',
-    name: 'System One',
-    description: null,
-    config: null,
-    permissions: { ...noSystemPermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-function makeModule(id: string, overrides: Partial<Module> = {}): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: id,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: { ...noModulePermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
 
 function makeSubscription(moduleId: string, editor = false): Subscription {
   return { id: `sub-${moduleId}`, module_id: moduleId, user_id: 'user1', editor }
@@ -97,7 +45,7 @@ function mockDetailApi(options: {
   manifest?: ManifestEntry[]
   events?: string[]
 }): void {
-  const system = options.system ?? makeSystem()
+  const system = options.system ?? sharedSystem()
   const modules = options.modules ?? []
   const subscribed = options.subscribedModuleIds ?? []
   const editors = options.editorsByModuleId ?? {}
@@ -187,7 +135,7 @@ describe('SystemDetailView', () => {
 
   it('loads the system, modules, entitlements and manifest on a direct link', async () => {
     mockDetailApi({
-      modules: [makeModule('core', { is_core: true })],
+      modules: [sharedModule({ id: 'core', isCore: true })],
       subscribedModuleIds: ['core'],
     })
 
@@ -211,10 +159,10 @@ describe('SystemDetailView', () => {
 
   it('cancels a conflicting reader session before entering the system, then loads metadata', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    systemStore.currentSystem = sharedSystem('old-system', { name: 'Old System' })
     const events: string[] = []
     mockDetailApi({
-      modules: [makeModule('core', { is_core: true })],
+      modules: [sharedModule({ id: 'core', isCore: true })],
       subscribedModuleIds: ['core'],
       events,
     })
@@ -238,8 +186,8 @@ describe('SystemDetailView', () => {
 
   it('keeps an already-current system without cancelling and still loads metadata', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem()
-    systemStore.modulesBySystem = { sys1: [makeModule('core', { is_core: true })] }
+    systemStore.currentSystem = sharedSystem()
+    systemStore.modulesBySystem = { sys1: [sharedModule({ id: 'core', isCore: true })] }
     const events: string[] = []
     mockDetailApi({ subscribedModuleIds: ['core'], events })
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
@@ -256,9 +204,9 @@ describe('SystemDetailView', () => {
   })
 
   it('renders subscribed modules in My Modules and the rest in Other Modules', async () => {
-    const core = makeModule('core', { name: 'Core', is_core: true })
-    const expansion = makeModule('expansion', { name: 'Expansion', sort_order: 1 })
-    const other = makeModule('other', { name: 'Other', sort_order: 2 })
+    const core = sharedModule({ id: 'core', isCore: true }, { name: 'Core' })
+    const expansion = sharedModule({ id: 'expansion', isCore: false }, { name: 'Expansion', sort_order: 1 })
+    const other = sharedModule({ id: 'other', isCore: false }, { name: 'Other', sort_order: 2 })
 
     mockDetailApi({
       modules: [core, expansion, other],
@@ -278,9 +226,9 @@ describe('SystemDetailView', () => {
   })
 
   it('highlights exactly the reader composed active set', async () => {
-    const core = makeModule('core', { name: 'Core', is_core: true })
-    const expansion = makeModule('expansion', { name: 'Expansion', sort_order: 1 })
-    const other = makeModule('other', { name: 'Other', sort_order: 2 })
+    const core = sharedModule({ id: 'core', isCore: true }, { name: 'Core' })
+    const expansion = sharedModule({ id: 'expansion', isCore: false }, { name: 'Expansion', sort_order: 1 })
+    const other = sharedModule({ id: 'other', isCore: false }, { name: 'Other', sort_order: 2 })
 
     mockDetailApi({
       modules: [core, expansion, other],
@@ -304,10 +252,10 @@ describe('SystemDetailView', () => {
   })
 
   it('highlights only the core module when no module is selected', async () => {
-    const core = makeModule('core', { name: 'Core', is_core: true })
-    const viewable = makeModule('viewable', { name: 'Viewable', sort_order: 1 })
-    viewable.permissions = { ...noModulePermissions, 'content.view_released': true }
-    const hidden = makeModule('hidden', { name: 'Hidden', sort_order: 2 })
+    const core = sharedModule({ id: 'core', isCore: true }, { name: 'Core' })
+    const viewable = sharedModule({ id: 'viewable', isCore: false }, { name: 'Viewable', sort_order: 1 })
+    viewable.permissions = makePermissions({ 'content.view_released': true })
+    const hidden = sharedModule({ id: 'hidden', isCore: false }, { name: 'Hidden', sort_order: 2 })
 
     mockDetailApi({
       modules: [core, viewable, hidden],
@@ -331,7 +279,7 @@ describe('SystemDetailView', () => {
   })
 
   it('hides the system gear without system.manage', async () => {
-    mockDetailApi({ system: makeSystem(), modules: [makeModule('core', { is_core: true })] })
+    mockDetailApi({ system: sharedSystem(), modules: [sharedModule({ id: 'core', isCore: true })] })
 
     const { wrapper } = await mountView()
 
@@ -340,8 +288,8 @@ describe('SystemDetailView', () => {
 
   it('shows the system gear when system.manage is granted', async () => {
     mockDetailApi({
-      system: makeSystem({ permissions: { ...noSystemPermissions, 'system.manage': true } }),
-      modules: [makeModule('core', { is_core: true })],
+      system: sharedSystem('sys1', { permissions: { 'system.manage': true } }),
+      modules: [sharedModule({ id: 'core', isCore: true })],
     })
 
     const { wrapper } = await mountView()
@@ -350,14 +298,14 @@ describe('SystemDetailView', () => {
   })
 
   it('shows module gears only where module.update is granted, ignoring role flags', async () => {
-    const editable = makeModule('editable', { name: 'Editable', sort_order: 1 })
-    editable.permissions = { ...noModulePermissions, 'module.update': true }
-    const notEditable = makeModule('not-editable', { name: 'Not Editable', sort_order: 2 })
-    const core = makeModule('core', { name: 'Core', is_core: true })
+    const editable = sharedModule({ id: 'editable', isCore: false }, { name: 'Editable', sort_order: 1 })
+    editable.permissions = makePermissions({ 'module.update': true })
+    const notEditable = sharedModule({ id: 'not-editable', isCore: false }, { name: 'Not Editable', sort_order: 2 })
+    const core = sharedModule({ id: 'core', isCore: true }, { name: 'Core' })
 
     mockDetailApi({
-      system: makeSystem({
-        permissions: { ...noSystemPermissions, 'membership.manage': true },
+      system: sharedSystem('sys1', {
+        permissions: { 'membership.manage': true },
       }),
       modules: [core, editable, notEditable],
       subscribedModuleIds: ['core', 'not-editable'],
@@ -378,8 +326,8 @@ describe('SystemDetailView', () => {
   })
 
   it('shows each module release status from the manifest', async () => {
-    const core = makeModule('core', { name: 'Core', is_core: true })
-    const expansion = makeModule('expansion', { name: 'Expansion', sort_order: 1 })
+    const core = sharedModule({ id: 'core', isCore: true }, { name: 'Core' })
+    const expansion = sharedModule({ id: 'expansion', isCore: false }, { name: 'Expansion', sort_order: 1 })
 
     mockDetailApi({
       modules: [core, expansion],
@@ -406,7 +354,7 @@ describe('SystemDetailView', () => {
   })
 
   it('does not render a previously loaded system while the route system is loading', async () => {
-    useSystemStore().currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    useSystemStore().currentSystem = sharedSystem('old-system', { name: 'Old System' })
 
     mockGet.mockImplementation((url: string) => {
       if (url === '/systems/sys1' || url === '/systems/sys1/modules') {
@@ -424,12 +372,12 @@ describe('SystemDetailView', () => {
   })
 
   it('navigates to the module detail, edit module and edit system views', async () => {
-    const editable = makeModule('editable', { name: 'Editable' })
-    editable.permissions = { ...noModulePermissions, 'module.update': true }
+    const editable = sharedModule({ id: 'editable', isCore: false }, { name: 'Editable' })
+    editable.permissions = makePermissions({ 'module.update': true })
 
     mockDetailApi({
-      system: makeSystem({ permissions: { ...noSystemPermissions, 'system.manage': true } }),
-      modules: [makeModule('core', { is_core: true }), editable],
+      system: sharedSystem('sys1', { permissions: { 'system.manage': true } }),
+      modules: [sharedModule({ id: 'core', isCore: true }), editable],
       subscribedModuleIds: ['core', 'editable'],
     })
 

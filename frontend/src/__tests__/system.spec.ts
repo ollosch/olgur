@@ -27,22 +27,13 @@ vi.mock('@/stores/content', () => ({
 }))
 
 import { useSystemStore } from '@/stores/system'
-import type { DiscoverableSystem, Module, System, SystemConfig } from '@/types/domain'
+import {
+  makeModule as sharedModule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
+import type { DiscoverableSystem, SystemConfig } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function makeSystem(id: string, name: string): System {
-  return {
-    id,
-    slug: id,
-    name,
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
 
 function makeDiscoverable(id: string, name: string): DiscoverableSystem {
   return {
@@ -54,34 +45,6 @@ function makeDiscoverable(id: string, name: string): DiscoverableSystem {
     release_summary: { released_module_count: 1, released_modules: [] },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeModule(id: string, overrides: Partial<Module> = {}): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: id,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': false,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
   }
 }
 
@@ -135,7 +98,7 @@ describe('useSystemStore', () => {
     it('also loads discoverable systems', async () => {
       mockGet.mockImplementation((url: string) => {
         if (url === '/systems') {
-          return Promise.resolve({ ok: true, data: { data: [makeSystem('sys1', 'Mine')] } })
+          return Promise.resolve({ ok: true, data: { data: [sharedSystem('sys1', { name: 'Mine', config: null })] } })
         }
         if (url === '/systems/discoverable') {
           return Promise.resolve({
@@ -182,7 +145,7 @@ describe('useSystemStore', () => {
 
   describe('updateSystem', () => {
     it('sends the complete config object without a slug', async () => {
-      const system = makeSystem('sys1', 'Mine')
+      const system = sharedSystem('sys1', { name: 'Mine', config: null })
       const updated = {
         ...system,
         name: 'Renamed',
@@ -212,7 +175,7 @@ describe('useSystemStore', () => {
     })
 
     it('leaves local state unchanged when the update fails validation', async () => {
-      const system = makeSystem('sys1', 'Mine')
+      const system = sharedSystem('sys1', { name: 'Mine', config: null })
       mockPut.mockResolvedValue({
         ok: false,
         errors: { 'config.cover_image': 'The cover image must be a valid URL.' },
@@ -237,7 +200,10 @@ describe('useSystemStore', () => {
 
   describe('updateModule', () => {
     it('sends the full slug-free module payload and replaces the stored module', async () => {
-      const original = makeModule('mod1', { name: 'Original', slug: 'mod-one' })
+      const original = sharedModule(
+        { id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false },
+        { name: 'Original', slug: 'mod-one' },
+      )
       const updated = {
         ...original,
         name: 'Renamed',
@@ -267,7 +233,7 @@ describe('useSystemStore', () => {
     })
 
     it('does not replace the stored module when the update fails', async () => {
-      const original = makeModule('mod1')
+      const original = sharedModule({ id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false })
       mockPut.mockResolvedValue({
         ok: false,
         errors: { 'config.cover_image': 'The cover image must be a valid URL.' },
@@ -291,7 +257,7 @@ describe('useSystemStore', () => {
   describe('permission capability reads', () => {
     it('reads system actions from the system permission map', () => {
       const store = useSystemStore()
-      const system = makeSystem('sys1', 'Mine')
+      const system = sharedSystem('sys1', { name: 'Mine', config: null })
       system.permissions = { 'system.manage': true, 'membership.manage': false, 'module.create': true }
 
       expect(store.canManageSystem(system)).toBe(true)
@@ -312,13 +278,10 @@ describe('useSystemStore', () => {
 
     it('reads module deletion and publishing from that module permission map', () => {
       const store = useSystemStore()
-      const module = makeModule('mod1', {
-        permissions: {
-          ...makeModule('mod1').permissions,
-          'module.delete': true,
-          'version.publish': false,
-        },
-      })
+      const module = sharedModule(
+        { id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false },
+        { permissions: { 'module.delete': true, 'version.publish': false } },
+      )
 
       expect(store.canDeleteModule(module)).toBe(true)
       expect(store.canPublishVersion(module)).toBe(false)
@@ -328,10 +291,11 @@ describe('useSystemStore', () => {
 
     it('looks up a loaded module by system and module id for publish capability', () => {
       const store = useSystemStore()
-      const publishing = makeModule('mod1', {
-        permissions: { ...makeModule('mod1').permissions, 'version.publish': true },
-      })
-      const plain = makeModule('mod2')
+      const publishing = sharedModule(
+        { id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false },
+        { permissions: { 'version.publish': true } },
+      )
+      const plain = sharedModule({ id: 'mod2', systemId: 'sys1', name: 'mod2', isCore: false })
       store.modulesBySystem = { sys1: [publishing, plain] }
 
       expect(store.canPublishVersionFor('sys1', 'mod1')).toBe(true)

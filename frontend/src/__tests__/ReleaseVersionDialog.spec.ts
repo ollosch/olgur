@@ -39,40 +39,25 @@ vi.mock('vue-sonner', () => ({
 
 import ReleaseVersionDialog from '@/components/systems/ReleaseVersionDialog.vue'
 import { useSystemStore } from '@/stores/system'
-import type { Module, ModuleDraftChange, ModulePermissions } from '@/types/domain'
+import type { ModuleDraftChange, ModulePermissions } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
-
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': true,
-  'content.view_released': false,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
-
-function makeModule(overrides: Partial<ModulePermissions> = {}): Module {
-  return {
-    id: 'mod1',
-    system_id: 'sys1',
-    slug: 'mod1',
-    name: 'Core',
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 4,
-    permissions: { ...noModulePermissions, ...overrides },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import { makeModule as sharedModule } from './helpers/fakeContentSource'
 
 function setModule(permissions: Partial<ModulePermissions> = { 'version.publish': true }): void {
-  useSystemStore().modulesBySystem = { sys1: [makeModule(permissions)] }
+  useSystemStore().modulesBySystem = {
+    sys1: [
+      sharedModule(
+        {
+          id: 'mod1',
+          systemId: 'sys1',
+          name: 'Core',
+          isCore: true,
+          permissions: { 'content.view_draft': true, ...permissions },
+        },
+        { draft_revision: 4 },
+      ),
+    ],
+  }
 }
 
 function makeChange(overrides: Partial<ModuleDraftChange> = {}): ModuleDraftChange {
@@ -324,8 +309,9 @@ describe('ReleaseVersionDialog', () => {
     await flushPromises()
 
     expect(mockGet).toHaveBeenCalledTimes(2)
-    expect(wrapper.find('input[data-note-input="rule:rule1"]').exists()).toBe(true)
-    expect(wrapper.find('input[data-note-input="rule:rule2"]').exists()).toBe(true)
+    expect(
+      wrapper.findAll('input[data-note-input]').map((input) => input.attributes('data-note-input')),
+    ).toEqual(['rule:rule1', 'rule:rule2'])
   })
 
   it('shows the review error and retries', async () => {

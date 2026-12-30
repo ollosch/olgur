@@ -5,21 +5,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
@@ -169,7 +159,6 @@ describe('rendered Rule link availability', () => {
 
     for (const selector of ['1.2-1.1', '1.1-1.9']) {
       const range = link(wrapper, `data-rule-range="${selector}"`)
-      expect(range.exists()).toBe(true)
       expect(range.attributes('data-rule-state')).toBe('unavailable')
       expect(range.attributes('data-rule-disabled')).toBe('true')
     }
@@ -375,7 +364,6 @@ describe('rendered Rule link availability', () => {
     await flushPromises()
 
     const overlay = wrapper.find('[data-popup-overlay]')
-    expect(overlay.exists()).toBe(true)
     expect(overlay.text()).toBe('Target unavailable.')
     expect((overlay.element as HTMLElement).style.left).toBe('42px')
     expect((overlay.element as HTMLElement).style.top).toBe('84px')
@@ -427,7 +415,6 @@ describe('rendered Rule link availability', () => {
     const wrapper = mount(IndexEntryResult, { props: { entry } })
 
     const broken = link(wrapper, 'data-rule-number="9.9"')
-    expect(broken.exists()).toBe(true)
     expect(broken.attributes('data-rule-disabled')).toBe('true')
   })
 
@@ -588,7 +575,6 @@ describe('rendered Rule link availability', () => {
 
     const indexWrapper = mount(IndexEntryResult, { props: { entry } })
     const indexLink = indexWrapper.find('a[data-rule-number="E.1"]')
-    expect(indexLink.exists()).toBe(true)
     expect(indexLink.text()).toBe('E.1')
     expect(indexLink.attributes('data-rule-module')).toBe('exp')
 
@@ -607,7 +593,6 @@ describe('rendered Rule link availability', () => {
     await flushPromises()
 
     const popupLink = popup.find('a[data-rule-number="E.1"]')
-    expect(popupLink.exists()).toBe(true)
     expect(popupLink.text()).toBe('E.1')
     expect(popupLink.attributes('data-rule-module')).toBe('exp')
   })

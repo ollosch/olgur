@@ -17,30 +17,22 @@ vi.mock('@/stores/content', () => ({
 
 import { useRetrofix } from '@/composables/useRetrofix'
 import type { RuleComparison } from '@/stores/content'
-import type { Rule } from '@/types/domain'
+import { makeRule } from '../../__tests__/helpers/fakeContentSource'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function makeRule(overrides: Partial<Rule> = {}): Rule {
-  return {
-    id: 'rule1',
-    rule_id: 'rule1',
-    module_id: 'mod1',
-    parent_id: null,
-    number: '1.1',
-    title: 'Test Rule',
-    content: 'Draft content',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
 
 function makeComparison(overrides: Partial<RuleComparison> = {}): RuleComparison {
   return {
     released: { snapshotId: 'snap1', content: 'Released content' },
-    draft: { rule: makeRule(), content: 'Draft content' },
+    draft: {
+      rule: makeRule('rule1', {
+        module_id: 'mod1',
+        number: '1.1',
+        title: 'Test Rule',
+        content: 'Draft content',
+      }),
+      content: 'Draft content',
+    },
     expectedRevision: 0,
     ...overrides,
   }
@@ -342,7 +334,9 @@ describe('useRetrofix', () => {
 
   describe('applyDraftFix', () => {
     it('updates the captured draft Rule rule with the edited draft content', async () => {
-      const draftRule = makeRule({
+      const draftRule = makeRule('rule1', {
+        module_id: 'mod1',
+        number: '1.1',
         title: 'Draft title',
         sort_order: 2,
         content: 'Draft content',

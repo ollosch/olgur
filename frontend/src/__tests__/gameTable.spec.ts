@@ -2,21 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import GameTable from '@/tools/table/components/GameTable.vue'
 import { useContentStore } from '@/stores/content'
@@ -78,7 +68,6 @@ describe('GameTable', () => {
     })
 
     expect(wrapper.find('[data-table-title]').text()).toContain('A11.4 Ambush')
-    expect(wrapper.find('[data-table-block][data-block-id="drm"]').exists()).toBe(true)
     expect(wrapper.find('[data-table-block-title]').text()).toContain('< enemy dr by at least 3')
 
     const headers = wrapper.findAll('th[data-column-field]')
@@ -94,7 +83,6 @@ describe('GameTable', () => {
     expect(row.find('[data-entry-label]').text()).toContain('Cavalry, vehicle, pillbox')
 
     const marker = row.find('[data-table-note-ref="dagger"]')
-    expect(marker.exists()).toBe(true)
     expect(marker.text()).toBe('†')
 
     const notes = wrapper.find('[data-table-notes]')

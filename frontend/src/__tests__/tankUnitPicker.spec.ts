@@ -224,7 +224,6 @@ describe('TankUnitPicker', () => {
     expect(row!.find('[data-test="tank-unit-picker-option-name"]').text()).toBe('Panther')
     expect(row!.find('[data-test="tank-unit-picker-option-meta"]').text()).toBe('German · MT')
     const thumbnail = row!.find('[data-test="tank-reference-row-thumbnail"]')
-    expect(thumbnail.exists()).toBe(true)
     expect(thumbnail.attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/german_panther\.png$/,
     )
@@ -403,7 +402,6 @@ describe('TankUnitPicker', () => {
     await nextTick()
 
     const nullOption = wrapper.find('[role="option"][data-null-option="true"]')
-    expect(nullOption.exists()).toBe(true)
     expect(nullOption.text()).toBe('Manual profile')
     expect(wrapper.findAll('[role="option"]')).toHaveLength(5)
 
@@ -417,7 +415,6 @@ describe('TankUnitPicker', () => {
     await input.setValue('no-such-unit')
     await nextTick()
     const nullOptionAfterSearch = wrapper.find('[role="option"][data-null-option="true"]')
-    expect(nullOptionAfterSearch.exists()).toBe(true)
     expect(nullOptionAfterSearch.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-test="tank-unit-picker-empty"]').text()).toBe(
       'No units match your search.',

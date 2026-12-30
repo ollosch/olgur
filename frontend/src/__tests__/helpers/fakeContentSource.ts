@@ -21,6 +21,7 @@ import type {
   Rule,
   System,
   SystemConfig,
+  User,
 } from '@/types/domain'
 
 /**
@@ -236,7 +237,12 @@ export function makePermissions(overrides: Partial<ModulePermissions> = {}): Mod
   }
 }
 
-export function makeSystem(id = DEFAULT_SYSTEM_ID, overrides: Partial<System> = {}): System {
+export type SystemFixtureOverrides = Partial<Omit<System, 'permissions'>> & {
+  permissions?: Partial<System['permissions']>
+}
+
+export function makeSystem(id = DEFAULT_SYSTEM_ID, overrides: SystemFixtureOverrides = {}): System {
+  const { permissions: overridePermissions, ...rest } = overrides
   return {
     id,
     slug: id,
@@ -250,10 +256,15 @@ export function makeSystem(id = DEFAULT_SYSTEM_ID, overrides: Partial<System> = 
       collapse_examples: false,
       show_images: true,
     },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
+    permissions: {
+      'system.manage': false,
+      'membership.manage': false,
+      'module.create': false,
+      ...overridePermissions,
+    },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
+    ...rest,
   }
 }
 
@@ -267,8 +278,16 @@ export interface ModuleFixtureOptions {
   permissions?: Partial<ModulePermissions>
 }
 
-export function makeModule(options: ModuleFixtureOptions = {}): Module {
+export type ModuleFixtureOverrides = Partial<Omit<Module, 'permissions'>> & {
+  permissions?: Partial<ModulePermissions>
+}
+
+export function makeModule(
+  options: ModuleFixtureOptions = {},
+  overrides: ModuleFixtureOverrides = {},
+): Module {
   const id = options.id ?? DEFAULT_MODULE_ID
+  const { permissions: overridePermissions, ...rest } = overrides
   return {
     id,
     system_id: options.systemId ?? DEFAULT_SYSTEM_ID,
@@ -279,9 +298,10 @@ export function makeModule(options: ModuleFixtureOptions = {}): Module {
     is_core: options.isCore ?? true,
     sort_order: options.sortOrder ?? 0,
     draft_revision: 0,
-    permissions: makePermissions(options.permissions),
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+    ...rest,
+    permissions: makePermissions({ ...options.permissions, ...overridePermissions }),
   }
 }
 
@@ -350,6 +370,7 @@ export function makeManifestEntry(
 export function makeMembership(
   systemId = DEFAULT_SYSTEM_ID,
   config: MembershipConfig | null = null,
+  overrides: Partial<Membership> = {},
 ): Membership {
   return {
     id: `membership-${systemId}`,
@@ -360,6 +381,20 @@ export function makeMembership(
     config,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeUser(id = 'user1', overrides: Partial<User> = {}): User {
+  return {
+    id,
+    name: id === 'user1' ? 'Test User' : 'Other User',
+    email: `${id}@example.com`,
+    email_verified_at: '2024-01-01T00:00:00Z',
+    super_admin: false,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
   }
 }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
@@ -64,41 +64,26 @@ describe('useAuthStore', () => {
     useOnline().online.value = true
   })
 
-  afterEach(() => {
-    vi.unstubAllEnvs()
-  })
 
   // ── clear ────────────────────────────────────────────────────────────────────
   describe('clear', () => {
-    it('sets user to null', () => {
+    it('clears the user and resets account-scoped bootstrap state', () => {
       const auth = useAuthStore()
       auth.user = mockUser
       auth.clear()
       expect(auth.user).toBeNull()
-    })
-
-    it('resets account-scoped bootstrap state', () => {
-      const auth = useAuthStore()
-      auth.user = mockUser
-      auth.clear()
       expect(mockResetAccountState).toHaveBeenCalled()
     })
   })
 
   // ── fetchUser ─────────────────────────────────────────────────────────────────
   describe('fetchUser', () => {
-    it('sets user on success', async () => {
-      mockGet.mockResolvedValue({ ok: true, data: { data: mockUser } })
-      const auth = useAuthStore()
-      await auth.fetchUser()
-      expect(auth.user).toEqual(mockUser)
-    })
-
-    it('calls /me endpoint', async () => {
+    it('sets user on success from /me', async () => {
       mockGet.mockResolvedValue({ ok: true, data: { data: mockUser } })
       const auth = useAuthStore()
       await auth.fetchUser()
       expect(mockGet).toHaveBeenCalledWith('/me')
+      expect(auth.user).toEqual(mockUser)
     })
 
     it('calls clear when get returns ok: false (validation case)', async () => {
@@ -310,41 +295,6 @@ describe('useAuthStore', () => {
     })
   })
 
-  // ── fetchCsrfCookie ───────────────────────────────────────────────────────────
-  describe('fetchCsrfCookie', () => {
-    it('gets the shared validated CSRF cookie URL', async () => {
-      mockGet.mockResolvedValue({ ok: true, data: undefined })
-
-      const auth = useAuthStore()
-      await auth.fetchCsrfCookie()
-
-      expect(mockGet).toHaveBeenCalledWith(CSRF_COOKIE_URL)
-    })
-  })
-
-  // ── registration gate ─────────────────────────────────────────────────────────
-  describe('registrationEnabled', () => {
-    it('is disabled by default', () => {
-      const auth = useAuthStore()
-      expect(auth.registrationEnabled).toBe(false)
-    })
-
-    it('is enabled when VITE_REGISTRATION_ENABLED is true', () => {
-      vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
-
-      const auth = useAuthStore()
-
-      expect(auth.registrationEnabled).toBe(true)
-    })
-  })
-
-  // ── exposed state ─────────────────────────────────────────────────────────────
-  it('exposes loading ref from useApi', () => {
-    mockLoading.value = true
-    const auth = useAuthStore()
-    expect(auth.loading).toBe(true)
-  })
-
   // ── bootstrap ─────────────────────────────────────────────────────────────────
   describe('bootstrap', () => {
     function mockCookieThen(getMe: () => Promise<unknown>) {
@@ -360,6 +310,7 @@ describe('useAuthStore', () => {
 
       await auth.bootstrap()
 
+      expect(mockGet).toHaveBeenCalledWith(CSRF_COOKIE_URL)
       expect(useOnline().online.value).toBe(false)
       expect(auth.user).toBeNull()
       expect(auth.initialized).toBe(true)

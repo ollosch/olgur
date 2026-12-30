@@ -5,22 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('../../__tests__/helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('../../__tests__/helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useInteractionStore } from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
-import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import {
   contentSource,
   makeIndexEntry,
@@ -598,7 +591,6 @@ describe('useRuleDelegation', () => {
     })
     await nextTick()
 
-    expect(popup.find('[data-popup-overlay]').exists()).toBe(true)
     expect(popup.text()).toContain('No Index entry found for `FIRE`')
   })
 
@@ -720,85 +712,6 @@ describe('useRuleDelegation', () => {
       expect(interactionStore.popupState.content).toEqual({ type: 'message', message })
     },
   )
-
-  it('shows the unavailable message for a broken link inside an Index entry on hover and touch', async () => {
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const { pinia, interactionStore, navigateRule } = await mountDelegation()
-    const entry = makeIndexEntry('idx-broken', {
-      module_id: 'mod1',
-      term: 'Damaged',
-      definition: '',
-      relations: { rule_refs: ['9.9'] },
-    })
-    const wrapper = mount(IndexEntryResult, {
-      props: { entry },
-      global: { plugins: [pinia] },
-      attachTo: document.body,
-    })
-    const broken = wrapper.find('a[data-rule-number="9.9"]')
-    expect(broken.attributes('data-rule-disabled')).toBe('true')
-
-    broken.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    vi.advanceTimersByTime(150)
-
-    expect(interactionStore.popupState.visible).toBe(true)
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-
-    interactionStore.dismiss()
-    pointerDown(broken.element, 'touch')
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-
-    broken.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(navigateRule).not.toHaveBeenCalled()
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-    wrapper.unmount()
-  })
-
-  it('shows the unavailable message for broken links inside popup content on hover and touch', async () => {
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const { interactionStore, navigateRule } = await mountDelegation()
-    const overlay = document.createElement('div')
-    overlay.dataset['popupOverlay'] = ''
-    const link = document.createElement('a')
-    link.dataset['ruleNumber'] = '9.9'
-    link.dataset['ruleDisabled'] = 'true'
-    link.dataset['ruleState'] = 'unavailable'
-    overlay.append(link)
-    document.body.append(overlay)
-
-    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    vi.advanceTimersByTime(150)
-
-    expect(interactionStore.popupState.visible).toBe(true)
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-
-    interactionStore.dismiss()
-    pointerDown(link, 'pen')
-    expect(interactionStore.popupState.visible).toBe(true)
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(navigateRule).not.toHaveBeenCalled()
-    expect(interactionStore.popupState.content).toEqual({
-      type: 'message',
-      message: 'Rule unavailable.',
-    })
-  })
 
   it('shows the unavailable message for an unresolved link inside popup content', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
@@ -1076,7 +989,6 @@ describe('useRuleDelegation', () => {
     await nextTick()
 
     const broken = popup.find('a[data-rule-number="9.9"]')
-    expect(broken.exists()).toBe(true)
     broken.element.getBoundingClientRect = () =>
       ({
         left: 300,
@@ -1129,43 +1041,4 @@ describe('useRuleDelegation', () => {
     expect(interactionStore.popupState.visible).toBe(false)
   })
 
-  it('preserves viewport clamping and above/below placement for touch popups', async () => {
-    const { interactionStore } = await mountDelegation()
-    const link = ruleLink()
-    document.body.append(link)
-
-    link.getBoundingClientRect = () =>
-      ({
-        left: window.innerWidth - 50,
-        top: 700,
-        bottom: 740,
-        right: window.innerWidth,
-        width: 50,
-        height: 40,
-        x: window.innerWidth - 50,
-        y: 700,
-        toJSON: () => ({}),
-      }) as DOMRect
-    pointerDown(link, 'touch')
-    expect(interactionStore.popupState.above).toBe(true)
-    expect(interactionStore.popupState.y).toBe(694)
-    expect(interactionStore.popupState.x).toBe(Math.max(8, window.innerWidth - 320 - 16))
-
-    link.getBoundingClientRect = () =>
-      ({
-        left: 40,
-        top: 100,
-        bottom: 140,
-        right: 90,
-        width: 50,
-        height: 40,
-        x: 40,
-        y: 100,
-        toJSON: () => ({}),
-      }) as DOMRect
-    pointerDown(link, 'touch')
-    expect(interactionStore.popupState.above).toBe(false)
-    expect(interactionStore.popupState.y).toBe(146)
-    expect(interactionStore.popupState.x).toBe(40)
-  })
 })

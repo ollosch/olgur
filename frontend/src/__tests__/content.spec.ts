@@ -3,21 +3,11 @@ import { setActivePinia, createPinia } from 'pinia'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
@@ -914,6 +904,17 @@ describe('useContentStore', () => {
   // component specs only prove that they consume the read.
 
   describe('authoring capabilities', () => {
+    interface CapabilityCase {
+      name: string
+      permissions?: Partial<ModulePermissions>
+      systemManage?: boolean
+      display?: 'release'
+      offline?: boolean
+      localReader?: boolean
+      manifest?: boolean
+      expected: boolean
+    }
+
     beforeEach(() => {
       useOnline().online.value = true
     })
@@ -938,256 +939,278 @@ describe('useContentStore', () => {
       await useContentStore().fetchManifest('sys1')
     }
 
-    describe('canEditContent', () => {
-      it('grants editing when content.edit is granted in a connected Draft session', async () => {
-        await seedModule({ 'content.edit': true })
+    async function prepareCapability(testCase: CapabilityCase): Promise<void> {
+      await seedModule(testCase.permissions, testCase.systemManage)
+      if (testCase.manifest) await seedManifest()
+      if (testCase.display === 'release') displaySource('release')
+      if (testCase.offline) useOnline().online.value = false
+      if (testCase.localReader) useContentStore().setLocalReader(true)
+    }
 
-        expect(useContentStore().canEditContent('mod1')).toBe(true)
-      })
+    it.each<CapabilityCase>([
+      {
+        name: 'grants editing when content.edit is granted in a connected Draft session',
+        permissions: { 'content.edit': true },
+        expected: true,
+      },
+      {
+        name: 'denies editing when content.edit is not granted',
+        permissions: { 'content.edit': false },
+        expected: false,
+      },
+      {
+        name: 'denies editing while Released content is displayed',
+        permissions: { 'content.edit': true, 'content.view_released': true },
+        display: 'release',
+        expected: false,
+      },
+      {
+        name: 'denies editing while offline',
+        permissions: { 'content.edit': true },
+        offline: true,
+        expected: false,
+      },
+      {
+        name: 'denies editing for a signed-out device reader',
+        permissions: { 'content.edit': true },
+        localReader: true,
+        expected: false,
+      },
+    ])('canEditContent $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-      it('denies editing when content.edit is not granted', async () => {
-        await seedModule({ 'content.edit': false })
-
-        expect(useContentStore().canEditContent('mod1')).toBe(false)
-      })
-
-      it('denies editing while Released content is displayed', async () => {
-        await seedModule({ 'content.edit': true, 'content.view_released': true })
-        displaySource('release')
-
-        expect(useContentStore().canEditContent('mod1')).toBe(false)
-      })
-
-      it('denies editing while offline', async () => {
-        await seedModule({ 'content.edit': true })
-        useOnline().online.value = false
-
-        expect(useContentStore().canEditContent('mod1')).toBe(false)
-      })
-
-      it('denies editing for a signed-out device reader', async () => {
-        await seedModule({ 'content.edit': true })
-        useContentStore().setLocalReader(true)
-
-        expect(useContentStore().canEditContent('mod1')).toBe(false)
-      })
-
-      it('denies editing a saved Draft the account cannot verify', async () => {
-        await seedModule({
-          'content.edit': true,
-          'content.view_draft': false,
-          'content.view_released': true,
-        })
-        useContentStore().cachedDraftModuleIds = new Set(['mod1'])
-        displaySource('draft')
-
-        expect(useContentStore().effectiveViewMode).toBe('draft')
-        expect(useContentStore().draftAccessUnverified).toBe(true)
-        expect(useContentStore().canEditContent('mod1')).toBe(false)
-      })
+      expect(useContentStore().canEditContent('mod1')).toBe(testCase.expected)
     })
 
-    describe('canDeleteContent', () => {
-      it('authorizes deletion with content.edit, matching the backend policy', async () => {
-        await seedModule({ 'content.edit': true, 'module.delete': false })
-
-        expect(useContentStore().canDeleteContent('mod1')).toBe(true)
+    it('denies editing a saved Draft the account cannot verify', async () => {
+      await seedModule({
+        'content.edit': true,
+        'content.view_draft': false,
+        'content.view_released': true,
       })
+      useContentStore().cachedDraftModuleIds = new Set(['mod1'])
+      displaySource('draft')
 
-      it('denies deletion without content.edit', async () => {
-        await seedModule({ 'content.edit': false })
-
-        expect(useContentStore().canDeleteContent('mod1')).toBe(false)
-      })
-
-      it('denies deletion while Released content is displayed', async () => {
-        await seedModule({ 'content.edit': true, 'content.view_released': true })
-        displaySource('release')
-
-        expect(useContentStore().canDeleteContent('mod1')).toBe(false)
-      })
+      expect(useContentStore().effectiveViewMode).toBe('draft')
+      expect(useContentStore().draftAccessUnverified).toBe(true)
+      expect(useContentStore().canEditContent('mod1')).toBe(false)
     })
 
-    describe('canProofread', () => {
-      it('grants proofreading when content.proofread is granted in Draft view', async () => {
-        await seedModule({ 'content.proofread': true })
+    it.each<CapabilityCase>([
+      {
+        name: 'authorizes deletion with content.edit, matching the backend policy',
+        permissions: { 'content.edit': true, 'module.delete': false },
+        expected: true,
+      },
+      {
+        name: 'denies deletion without content.edit',
+        permissions: { 'content.edit': false },
+        expected: false,
+      },
+      {
+        name: 'denies deletion while Released content is displayed',
+        permissions: { 'content.edit': true, 'content.view_released': true },
+        display: 'release',
+        expected: false,
+      },
+    ])('canDeleteContent $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canProofread('mod1')).toBe(true)
-      })
-
-      it('denies proofreading without content.proofread or a permissions map', async () => {
-        await seedModule({ 'content.proofread': false })
-
-        expect(useContentStore().canProofread('mod1')).toBe(false)
-
-        useSystemStore().modulesBySystem['sys1']![0]!.permissions = undefined as never
-
-        expect(useContentStore().canProofread('mod1')).toBe(false)
-      })
-
-      it('grants proofreading while Released content is displayed', async () => {
-        await seedModule({ 'content.proofread': true, 'content.view_released': true })
-        displaySource('release')
-
-        expect(useContentStore().canProofread('mod1')).toBe(true)
-      })
-
-      it('denies proofreading while offline', async () => {
-        await seedModule({ 'content.proofread': true })
-        useOnline().online.value = false
-
-        expect(useContentStore().canProofread('mod1')).toBe(false)
-      })
+      expect(useContentStore().canDeleteContent('mod1')).toBe(testCase.expected)
     })
 
-    describe('canProofreadAnyModule and canProofreadSystem', () => {
-      it('offers the system proofread surface in either displayed source', async () => {
-        await seedModule({ 'content.proofread': true, 'content.view_released': true })
-        const contentStore = useContentStore()
+    it.each<CapabilityCase>([
+      {
+        name: 'grants proofreading when content.proofread is granted in Draft view',
+        permissions: { 'content.proofread': true },
+        expected: true,
+      },
+      {
+        name: 'denies proofreading without content.proofread',
+        permissions: { 'content.proofread': false },
+        expected: false,
+      },
+      {
+        name: 'grants proofreading while Released content is displayed',
+        permissions: { 'content.proofread': true, 'content.view_released': true },
+        display: 'release',
+        expected: true,
+      },
+      {
+        name: 'denies proofreading while offline',
+        permissions: { 'content.proofread': true },
+        offline: true,
+        expected: false,
+      },
+    ])('canProofread $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(contentStore.canProofreadAnyModule).toBe(true)
-        expect(contentStore.canProofreadSystem).toBe(true)
-
-        displaySource('release')
-
-        expect(contentStore.canProofreadAnyModule).toBe(true)
-        expect(contentStore.canProofreadSystem).toBe(true)
-      })
-
-      it('denies both reads when no Module grants content.proofread', async () => {
-        await seedModule({ 'content.proofread': false })
-
-        expect(useContentStore().canProofreadAnyModule).toBe(false)
-        expect(useContentStore().canProofreadSystem).toBe(false)
-      })
-
-      it('denies both reads while offline', async () => {
-        await seedModule({ 'content.proofread': true })
-        useOnline().online.value = false
-
-        expect(useContentStore().canProofreadAnyModule).toBe(false)
-        expect(useContentStore().canProofreadSystem).toBe(false)
-      })
+      expect(useContentStore().canProofread('mod1')).toBe(testCase.expected)
     })
 
-    describe('canAmendLatestRelease', () => {
-      it('grants the Released-view back-edit with amend permission and released content', async () => {
-        await seedModule({ 'version.amend_latest': true, 'content.view_released': true })
-        await seedManifest()
-        displaySource('release')
+    it('denies proofreading when the module has no permissions map', async () => {
+      await seedModule({ 'content.proofread': true })
+      useSystemStore().modulesBySystem['sys1']![0]!.permissions = undefined as never
 
-        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(true)
-      })
-
-      it('denies it while Draft is displayed', async () => {
-        await seedModule({ 'version.amend_latest': true })
-        await seedManifest()
-
-        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
-      })
-
-      it('denies it without a released snapshot', async () => {
-        await seedModule({ 'version.amend_latest': true, 'content.view_released': true })
-        displaySource('release')
-
-        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
-      })
-
-      it('denies it without version.amend_latest', async () => {
-        await seedModule({ 'version.amend_latest': false, 'content.view_released': true })
-        await seedManifest()
-        displaySource('release')
-
-        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
-      })
-
-      it('denies it while offline', async () => {
-        await seedModule({ 'version.amend_latest': true, 'content.view_released': true })
-        await seedManifest()
-        displaySource('release')
-        useOnline().online.value = false
-
-        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
-      })
+      expect(useContentStore().canProofread('mod1')).toBe(false)
     })
 
-    describe('canPropagateToRelease', () => {
-      it('grants Draft-to-Released propagation with amend permission and released content', async () => {
-        await seedModule({ 'version.amend_latest': true })
-        await seedManifest()
+    it('offers the system proofread surface in either displayed source', async () => {
+      await seedModule({ 'content.proofread': true, 'content.view_released': true })
+      const contentStore = useContentStore()
 
-        expect(useContentStore().canPropagateToRelease('mod1')).toBe(true)
-      })
+      expect(contentStore.canProofreadAnyModule).toBe(true)
+      expect(contentStore.canProofreadSystem).toBe(true)
 
-      it('denies it while Released content is displayed', async () => {
-        await seedModule({ 'version.amend_latest': true, 'content.view_released': true })
-        await seedManifest()
-        displaySource('release')
+      displaySource('release')
 
-        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
-      })
-
-      it('denies it without a released snapshot', async () => {
-        await seedModule({ 'version.amend_latest': true })
-
-        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
-      })
-
-      it('denies it without version.amend_latest', async () => {
-        await seedModule({ 'version.amend_latest': false })
-        await seedManifest()
-
-        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
-      })
+      expect(contentStore.canProofreadAnyModule).toBe(true)
+      expect(contentStore.canProofreadSystem).toBe(true)
     })
 
-    describe('canManageModule', () => {
-      it('grants Module management with module.update, independent of the displayed source', async () => {
-        await seedModule({ 'module.update': true, 'content.view_released': true })
-        displaySource('release')
+    it.each<CapabilityCase>([
+      {
+        name: 'denies both reads when no Module grants content.proofread',
+        permissions: { 'content.proofread': false },
+        expected: false,
+      },
+      {
+        name: 'denies both reads while offline',
+        permissions: { 'content.proofread': true },
+        offline: true,
+        expected: false,
+      },
+    ])('$name for the system proofread surface', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canManageModule('mod1')).toBe(true)
-      })
-
-      it('denies Module management without module.update', async () => {
-        await seedModule({ 'module.update': false })
-
-        expect(useContentStore().canManageModule('mod1')).toBe(false)
-      })
-
-      it('denies Module management while offline', async () => {
-        await seedModule({ 'module.update': true })
-        useOnline().online.value = false
-
-        expect(useContentStore().canManageModule('mod1')).toBe(false)
-      })
+      expect(useContentStore().canProofreadAnyModule).toBe(testCase.expected)
+      expect(useContentStore().canProofreadSystem).toBe(testCase.expected)
     })
 
-    describe('canLint', () => {
-      it('grants lint to a system admin', async () => {
-        await seedModule({}, true)
+    it.each<CapabilityCase>([
+      {
+        name: 'grants the Released-view back-edit with amend permission and released content',
+        permissions: { 'version.amend_latest': true, 'content.view_released': true },
+        manifest: true,
+        display: 'release',
+        expected: true,
+      },
+      {
+        name: 'denies the back-edit while Draft is displayed',
+        permissions: { 'version.amend_latest': true },
+        manifest: true,
+        expected: false,
+      },
+      {
+        name: 'denies the back-edit without a released snapshot',
+        permissions: { 'version.amend_latest': true, 'content.view_released': true },
+        display: 'release',
+        expected: false,
+      },
+      {
+        name: 'denies the back-edit without version.amend_latest',
+        permissions: { 'version.amend_latest': false, 'content.view_released': true },
+        manifest: true,
+        display: 'release',
+        expected: false,
+      },
+      {
+        name: 'denies the back-edit while offline',
+        permissions: { 'version.amend_latest': true, 'content.view_released': true },
+        manifest: true,
+        display: 'release',
+        offline: true,
+        expected: false,
+      },
+    ])('canAmendLatestRelease $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canLint).toBe(true)
-      })
+      expect(useContentStore().canAmendLatestRelease('mod1')).toBe(testCase.expected)
+    })
 
-      it('grants lint to a Module editor', async () => {
-        await seedModule({ 'content.edit': true })
+    it.each<CapabilityCase>([
+      {
+        name: 'grants Draft-to-Released propagation with amend permission and released content',
+        permissions: { 'version.amend_latest': true },
+        manifest: true,
+        expected: true,
+      },
+      {
+        name: 'denies propagation while Released content is displayed',
+        permissions: { 'version.amend_latest': true, 'content.view_released': true },
+        manifest: true,
+        display: 'release',
+        expected: false,
+      },
+      {
+        name: 'denies propagation without a released snapshot',
+        permissions: { 'version.amend_latest': true },
+        expected: false,
+      },
+      {
+        name: 'denies propagation without version.amend_latest',
+        permissions: { 'version.amend_latest': false },
+        manifest: true,
+        expected: false,
+      },
+    ])('canPropagateToRelease $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canLint).toBe(true)
-      })
+      expect(useContentStore().canPropagateToRelease('mod1')).toBe(testCase.expected)
+    })
 
-      it('denies lint to a plain player', async () => {
-        await seedModule({ 'content.edit': false })
+    it.each<CapabilityCase>([
+      {
+        name: 'grants Module management with module.update, independent of the displayed source',
+        permissions: { 'module.update': true, 'content.view_released': true },
+        display: 'release',
+        expected: true,
+      },
+      {
+        name: 'denies Module management without module.update',
+        permissions: { 'module.update': false },
+        expected: false,
+      },
+      {
+        name: 'denies Module management while offline',
+        permissions: { 'module.update': true },
+        offline: true,
+        expected: false,
+      },
+    ])('canManageModule $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canLint).toBe(false)
-      })
+      expect(useContentStore().canManageModule('mod1')).toBe(testCase.expected)
+    })
 
-      it('denies lint while offline', async () => {
-        await seedModule({ 'content.edit': true }, true)
-        useOnline().online.value = false
+    it.each<CapabilityCase>([
+      {
+        name: 'grants lint to a system admin',
+        permissions: {},
+        systemManage: true,
+        expected: true,
+      },
+      {
+        name: 'grants lint to a Module editor',
+        permissions: { 'content.edit': true },
+        expected: true,
+      },
+      {
+        name: 'denies lint to a plain player',
+        permissions: { 'content.edit': false },
+        expected: false,
+      },
+      {
+        name: 'denies lint while offline',
+        permissions: { 'content.edit': true },
+        systemManage: true,
+        offline: true,
+        expected: false,
+      },
+    ])('canLint $name', async (testCase) => {
+      await prepareCapability(testCase)
 
-        expect(useContentStore().canLint).toBe(false)
-      })
+      expect(useContentStore().canLint).toBe(testCase.expected)
     })
   })
 

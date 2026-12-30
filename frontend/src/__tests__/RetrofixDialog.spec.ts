@@ -4,7 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 import RetrofixDialog from '@/components/versions/RetrofixDialog.vue'
-import type { Rule } from '@/types/domain'
+import { makeRule } from './helpers/fakeContentSource'
 import { dialogStubs } from './helpers/dialogStubs'
 
 const RetrofixEditorStub = defineComponent({
@@ -15,23 +15,9 @@ const RetrofixEditorStub = defineComponent({
     '<div><button data-test="edit" @click="$emit(\'update:dirty\', true)">Edit</button><button data-test="close" @click="$emit(\'close\')">Close</button></div>',
 })
 
-function makeRule(): Rule {
-  return {
-    id: 'rule1',
-    module_id: 'mod1',
-    parent_id: null,
-    number: '1.1',
-    title: 'Rule 1.1',
-    content: 'Content',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
 function mountDialog() {
   return mount(RetrofixDialog, {
-    props: { rule: makeRule(), open: true },
+    props: { rule: makeRule('rule1', { module_id: 'mod1', number: '1.1', title: 'Rule 1.1', content: 'Content' }), open: true },
     global: {
       stubs: {
         ...dialogStubs(),

@@ -93,8 +93,12 @@ describe('ResetPasswordView', () => {
   it('renders password and confirm password inputs when token and email present', async () => {
     const wrapper = await mountView()
     await flushPromises()
-    expect(wrapper.find('input#password').exists()).toBe(true)
-    expect(wrapper.find('input#confirm-password').exists()).toBe(true)
+    expect(
+      wrapper.findAll('input').map((input) => [input.attributes('id'), input.attributes('type')]),
+    ).toEqual([
+      ['password', 'password'],
+      ['confirm-password', 'password'],
+    ])
   })
 
   it('shows error state and schedules redirect when no token/email', async () => {

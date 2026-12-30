@@ -15,21 +15,11 @@ vi.mock('vue-sonner', () => ({
   toast: { success: mockToastSuccess, error: mockToastError },
 }))
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import SystemView from '@/views/SystemView.vue'
 import TerrainChartSurface from '@/tools/terrain-chart/components/TerrainChartSurface.vue'
@@ -65,6 +55,7 @@ import {
   makeModule as sharedModule,
   makeRule as sharedRule,
   makeSystem as sharedSystem,
+  makeUser,
 } from './helpers/fakeContentSource'
 import type {
   GameDatum,
@@ -74,7 +65,6 @@ import type {
   ModulePermissions,
   Rule,
   System,
-  User,
 } from '@/types/domain'
 import type { SopDocument } from '@/tools/sop/types'
 
@@ -129,17 +119,6 @@ function makeIndexEntry(
 
 function makeMembership(): Membership {
   return sharedMembership('sys1', { selected_module_id: null })
-}
-
-function makeUser(): User {
-  return {
-    id: 'user1',
-    name: 'Test User',
-    email: 'test@example.com',
-    super_admin: false,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
 }
 
 const draftPermissions: Partial<ModulePermissions> = {
@@ -479,7 +458,8 @@ async function mountSystemView(
 ) {
   setActivePinia(pinia)
   useOnline().online.value = true
-  useAuthStore().user = options.signedIn === false ? null : makeUser()
+  useAuthStore().user =
+    options.signedIn === false ? null : makeUser('user1', { email: 'test@example.com' })
   if (membership) useMembershipStore().setMembership('sys1', membership)
 
   const router = buildRouter()
@@ -703,7 +683,6 @@ describe('SystemView content loading', () => {
     await flushPromises()
 
     expect(contentSource.writes('put')).toHaveLength(1)
-    expect(wrapper.find('#rule-content').exists()).toBe(true)
     expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
       'This save must not succeed',
     )
@@ -798,9 +777,8 @@ describe('SystemView content loading', () => {
     const contentStore = useContentStore()
 
     await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="offline-cache-error"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Could not update the offline copy')
     })
-    expect(wrapper.text()).toContain('Could not update the offline copy')
     expect(contentStore.rulesById.get('core-draft')?.title).toBe('Saved Draft')
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(wrapper.text()).not.toContain('Rule not found.')
@@ -883,7 +861,6 @@ describe('SystemView content loading', () => {
 
     expect(contentStore.hasContentLoadFailures).toBe(true)
     expect(contentStore.rulesByModule['exp']).toBeUndefined()
-    expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Some content failed to load')
     expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('error')
   })
@@ -945,9 +922,8 @@ describe('SystemView content loading', () => {
     const wrapper = await mountSystemView()
 
     await vi.waitFor(() => {
-      expect(wrapper.find('[data-test="offline-cache-error"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Not enough storage space')
     })
-    expect(wrapper.text()).toContain('Not enough storage space')
     expect(wrapper.text()).toContain('Rule 1.1')
   })
 
@@ -1173,7 +1149,6 @@ describe('SystemView content loading', () => {
 
     expect(contentStore.effectiveViewMode).toBe('release')
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Released Rule')
-    expect(wrapper.find('#rule-content').exists()).toBe(true)
     expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
       'Unsaved source-switch edit',
     )
@@ -2982,7 +2957,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       const node = wrapper
         .find('[data-test="left-panel"]')
         .find('button[data-tree-node][data-rule-id="core-1"]')
-      expect(node.exists()).toBe(true)
       expect(document.activeElement).toBe(node.element)
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' })
       expect(node.attributes('data-highlighted')).toBe('true')

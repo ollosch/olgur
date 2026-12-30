@@ -20,76 +20,12 @@ import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import { useSystemStore } from '@/stores/system'
-import type {
-  ManifestEntry,
-  Membership,
-  Module,
-  ModulePermissions,
-  Subscription,
-  System,
-  SystemPermissions,
-} from '@/types/domain'
-
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': false,
-  'content.view_released': false,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
-
-const noSystemPermissions: SystemPermissions = {
-  'system.manage': false,
-  'membership.manage': false,
-  'module.create': false,
-}
-
-function makeSystem(id = 'sys1'): System {
-  return {
-    id,
-    slug: `${id}-slug`,
-    name: `System ${id}`,
-    description: null,
-    config: null,
-    permissions: { ...noSystemPermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeModule(id = 'mod1', systemId = 'sys1'): Module {
-  return {
-    id,
-    system_id: systemId,
-    slug: id,
-    name: id,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: { ...noModulePermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeMembership(systemId = 'sys1'): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: { selected_module_id: null },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import {
+  makeMembership as sharedMembership,
+  makeModule as sharedModule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
+import type { ManifestEntry, Subscription } from '@/types/domain'
 
 function makeSubscription(moduleId = 'mod1'): Subscription {
   return { id: `sub-${moduleId}`, module_id: moduleId, user_id: 'user1', editor: false }
@@ -110,13 +46,13 @@ function installMockApi(events: string[] = []): void {
   mockGet.mockImplementation((url: string) => {
     events.push(url)
     if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
+      return Promise.resolve({ ok: true, data: { data: sharedSystem('sys1', { slug: 'sys1-slug', config: null }) } })
     }
     if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: [makeModule('mod1')] } })
+      return Promise.resolve({ ok: true, data: { data: [sharedModule({ id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false })] } })
     }
     if (url === '/me/memberships') {
-      return Promise.resolve({ ok: true, data: { data: [makeMembership('sys1')] } })
+      return Promise.resolve({ ok: true, data: { data: [sharedMembership('sys1', { selected_module_id: null }, { id: 'mem-sys1' })] } })
     }
     if (url === '/me/subscriptions') {
       return Promise.resolve({ ok: true, data: { data: [makeSubscription('mod1')] } })
@@ -139,7 +75,7 @@ describe('nonReaderEntry', () => {
 
   it('cancels a conflicting reader session before entering, then loads requested metadata', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('old-system')
+    systemStore.currentSystem = sharedSystem('old-system', { slug: 'old-system-slug', config: null })
     const events: string[] = []
     installMockApi(events)
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
@@ -173,8 +109,8 @@ describe('nonReaderEntry', () => {
 
   it('re-enters an already-current System with reload without cancelling its reader session', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem = { sys1: [makeModule('mod1')] }
+    systemStore.currentSystem = sharedSystem('sys1', { slug: 'sys1-slug', config: null })
+    systemStore.modulesBySystem = { sys1: [sharedModule({ id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false })] }
     installMockApi()
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
     const enter = vi.spyOn(systemStore, 'enterSystem')
@@ -192,7 +128,7 @@ describe('nonReaderEntry', () => {
 
   it('cancels and re-enters a current System with no Modules when requireModules is set', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.currentSystem = sharedSystem('sys1', { slug: 'sys1-slug', config: null })
     systemStore.modulesBySystem = {}
     installMockApi()
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
@@ -214,8 +150,8 @@ describe('nonReaderEntry', () => {
 
   it('keeps a current System with Modules when requireModules is set', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem = { sys1: [makeModule('mod1')] }
+    systemStore.currentSystem = sharedSystem('sys1', { slug: 'sys1-slug', config: null })
+    systemStore.modulesBySystem = { sys1: [sharedModule({ id: 'mod1', systemId: 'sys1', name: 'mod1', isCore: false })] }
     installMockApi()
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
     const enter = vi.spyOn(systemStore, 'enterSystem')
@@ -247,7 +183,7 @@ describe('nonReaderEntry', () => {
     await vi.waitFor(() => {
       expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
     })
-    resolveMemberships({ ok: true, data: { data: [makeMembership('sys1')] } })
+    resolveMemberships({ ok: true, data: { data: [sharedMembership('sys1', { selected_module_id: null }, { id: 'mem-sys1' })] } })
     await pending
 
     expect(useMembershipStore().membershipsBySystem['sys1']?.id).toBe('mem-sys1')

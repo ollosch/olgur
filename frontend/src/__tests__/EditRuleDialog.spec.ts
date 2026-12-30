@@ -5,15 +5,9 @@ import { setActivePinia, createPinia } from 'pinia'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
 import { useContentStore } from '@/stores/content'
@@ -169,7 +163,6 @@ describe('EditRuleDialog', () => {
     expect(wrapper.text()).toContain('Ancestor')
 
     const clear = wrapper.find('button[title="Clear parent"]')
-    expect(clear.exists()).toBe(true)
 
     await clear.trigger('click')
 

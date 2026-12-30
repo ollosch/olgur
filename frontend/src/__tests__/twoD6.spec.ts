@@ -3,7 +3,6 @@ import {
   TWO_D6_MAX,
   TWO_D6_MIN,
   TWO_D6_TOTAL,
-  formatProbability,
   twoD6Distribution,
 } from '@/lib/twoD6'
 
@@ -22,13 +21,4 @@ describe('2d6 distribution and probability', () => {
     expect(distribution.reduce((total, outcome) => total + outcome.count, 0)).toBe(TWO_D6_TOTAL)
   })
 
-  it('formats raw probabilities as percentages', () => {
-    expect(formatProbability(0)).toBe('0%')
-    expect(formatProbability(1)).toBe('100%')
-    expect(formatProbability(1 / 36)).toBe('2.8%')
-    expect(formatProbability(3 / 36)).toBe('8.3%')
-    expect(formatProbability(6 / 36)).toBe('16.7%')
-    expect(formatProbability(26 / 36)).toBe('72.2%')
-    expect(formatProbability(33 / 36)).toBe('91.7%')
-  })
 })

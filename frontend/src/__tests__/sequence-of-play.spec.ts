@@ -427,7 +427,6 @@ describe('SequenceOfPlay', () => {
     expect(paragraph(filtered, 'See')!.text().trim()).toBe('See: S.2')
     expect(paragraph(filtered, 'P.1')!.text().trim()).toBe('(P.1')
     expect(paragraph(filtered, 'Only hidden')).toBeUndefined()
-    expect(filtered.find('[data-sop-links]').exists()).toBe(true)
     expect(filtered.text()).not.toContain('H.1')
   })
 
@@ -436,7 +435,6 @@ describe('SequenceOfPlay', () => {
     await expandPhase(wrapper)
 
     const link = wrapper.find('a[data-rule-number="G.1.6.6.4"]')
-    expect(link.exists()).toBe(true)
     expect(link.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
       'module-core',
     )
@@ -448,7 +446,6 @@ describe('SequenceOfPlay', () => {
 
     const line = paragraph(wrapper, 'Set up')!
     expect(line.text().trim()).toBe('Set up {DD tanks; Cloaking}.')
-    expect(line.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
   })
 
   it('removes an inline nested list entirely when all of its items are hidden', async () => {
@@ -616,7 +613,6 @@ describe('SequenceOfPlay', () => {
     await expandPhase(wrapper)
 
     const link = wrapper.find('a[data-rule-number="A.2.5"]')
-    expect(link.exists()).toBe(true)
     expect(link.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
       'module-core',
     )
@@ -842,13 +838,11 @@ describe('SequenceOfPlay', () => {
     const hidden = mountSop({ preferences: preferences(['night']) })
     await search(hidden, 'Cloaking')
 
-    expect(hidden.find('[data-sop-empty]').exists()).toBe(true)
     expect(hidden.find('[data-sop-empty]').text()).toContain('No sequence of play data available.')
 
     const visible = mountSop({ preferences: preferences([]) })
     await search(visible, 'Cloaking')
 
-    expect(section(visible, 'phase:0').exists()).toBe(true)
     expect(paragraph(visible, 'Set up')!.text()).toContain('Cloaking')
   })
 
@@ -891,7 +885,6 @@ describe('SequenceOfPlay', () => {
     const wrapper = mountSop({ content: nightOnly, preferences: preferences(['night']) })
 
     const empty = wrapper.find('[data-sop-empty]')
-    expect(empty.exists()).toBe(true)
     expect(empty.text()).toBe('No sequence of play data available.')
   })
 })
@@ -931,10 +924,8 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     const wrapper = mountSop()
     const popover = await openSettings(wrapper)
 
-    expect(popover.find('[data-sop-topics]').exists()).toBe(true)
     expect(popover.text().toLowerCase()).not.toContain('bold')
     const night = popover.find('[data-sop-topic-checkbox="night"]')
-    expect(night.exists()).toBe(true)
     expect((night.element as HTMLInputElement).checked).toBe(true)
 
     await night.setValue(false)
@@ -977,13 +968,11 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     const groupLink = popover.find('a[data-rule-number="B"]')
     const topicLink = popover.find('a[data-rule-number="B.6"]')
     expect(groupLink.exists()).toBe(true)
-    expect(topicLink.exists()).toBe(true)
     expect(
       topicLink.element.closest('[data-rule-context]')?.getAttribute('data-rule-context'),
     ).toBe('module-core')
 
     const noRef = popover.find('[data-sop-topic-checkbox="design-your-own"]')
-    expect(noRef.exists()).toBe(true)
     expect(noRef.element.closest('div')?.querySelector('a[data-rule-number]')).toBeNull()
   })
 
@@ -1026,7 +1015,6 @@ describe('SequenceOfPlay — topic and settings popover', () => {
 
     expect(wrapper.find('[data-sop-group-expand="design-your-own"]').exists()).toBe(false)
     const leaf = popover.find('[data-sop-topic-checkbox="design-your-own"]')
-    expect(leaf.exists()).toBe(true)
     expect((leaf.element as HTMLInputElement).checked).toBe(true)
 
     await leaf.setValue(false)

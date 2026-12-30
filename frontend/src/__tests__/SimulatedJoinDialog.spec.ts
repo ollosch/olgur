@@ -28,10 +28,9 @@ describe('SimulatedJoinDialog', () => {
     const shortcutStore = useShortcutStore()
 
     expect(shortcutStore.modalCount).toBe(0)
-    expect(wrapper.find('[data-test="payment-dialog"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Simulated payment')
     expect(wrapper.text()).toContain('Public Game')
-    expect(wrapper.find('[data-test="confirm-payment"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="confirm-payment"]').text()).toContain('Confirm payment')
 
     await wrapper.setProps({ open: true })
     await flushPromises()

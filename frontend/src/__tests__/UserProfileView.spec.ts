@@ -113,7 +113,6 @@ describe('UserProfileView', () => {
     await flushPromises()
 
     const passwordInput = wrapper.find('input[autocomplete="current-password"]')
-    expect(passwordInput.exists()).toBe(true)
     expect(passwordInput.attributes('required')).toBeDefined()
 
     await wrapper.find('form').trigger('submit')
@@ -144,7 +143,9 @@ describe('UserProfileView', () => {
     expect(mockToastSuccess).toHaveBeenCalledWith(
       'Profile updated. Please check your new email address to verify it.',
     )
-    expect(wrapper.find('[data-test="verification-notice"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="verification-notice"]').text()).toContain(
+      'Your email address is not verified',
+    )
   })
 
   it('submits name-only updates without current_password and preserves verification messaging', async () => {
@@ -184,7 +185,6 @@ describe('UserProfileView', () => {
     mockResendVerificationEmail.mockResolvedValue({ ok: true, data: undefined })
     const wrapper = await mountView()
 
-    expect(wrapper.find('[data-test="verification-notice"]').exists()).toBe(true)
     await wrapper.find('[data-test="resend-verification"]').trigger('click')
     await flushPromises()
 

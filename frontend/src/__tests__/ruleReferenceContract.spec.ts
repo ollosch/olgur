@@ -9,6 +9,10 @@ import {
   type RuleReferenceLookup,
 } from '@/lib/ruleReferences'
 import { buildRuleTree } from '@/lib/ruleTree'
+import {
+  makeModule as sharedModule,
+  makeRule as sharedRule,
+} from './helpers/fakeContentSource'
 import type { Module, Rule } from '@/types/domain'
 
 interface FixtureRule {
@@ -80,44 +84,25 @@ const fixture = JSON.parse(
 ) as ContractFixture
 
 function makeModule(id: string, slug: string, isCore: boolean): Module {
-  return {
+  return sharedModule({
     id,
-    system_id: 'sys1',
+    systemId: 'sys1',
     slug,
     name: `Module ${slug}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+    isCore,
+    permissions: { 'content.view_draft': true },
+  })
 }
 
 function makeRule(moduleId: string, rule: FixtureRule): Rule {
-  return {
-    id: rule.id,
+  return sharedRule(rule.id, {
     module_id: moduleId,
     number: rule.number,
     title: `Rule ${rule.number}`,
     content: '',
     sort_order: rule.sort_order,
     parent_id: rule.parent_id,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  })
 }
 
 function makeLookup(system: FixtureSystem): RuleReferenceLookup {

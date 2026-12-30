@@ -1,46 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { indexEntryModuleLabel } from '@/lib/indexEntryDisplay'
+import {
+  makeIndexEntry as sharedIndexEntry,
+  makeModule as sharedModule,
+} from './helpers/fakeContentSource'
 import type { IndexEntry, Module } from '@/types/domain'
 
 function makeEntry(id: string, moduleId: string, term = 'Fire'): IndexEntry {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    term,
-    definition: 'Definition',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedIndexEntry(id, { module_id: moduleId, term })
 }
 
 function makeModule(id: string, name: string): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': false,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedModule({ id, systemId: 'sys1', name, isCore: false })
 }
 
 describe('indexEntryModuleLabel', () => {

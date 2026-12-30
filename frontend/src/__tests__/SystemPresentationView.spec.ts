@@ -29,7 +29,8 @@ vi.mock('vue-sonner', () => ({
 import SystemPresentationView from '@/views/SystemPresentationView.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { toast } from 'vue-sonner'
-import type { Membership, PresentationSystem, Subscription } from '@/types/domain'
+import { makeMembership } from './helpers/fakeContentSource'
+import type { PresentationSystem, Subscription } from '@/types/domain'
 
 const passthrough = defineComponent({ template: '<div><slot /></div>' })
 
@@ -67,19 +68,6 @@ function makePresentation(overrides: Partial<PresentationSystem> = {}): Presenta
       },
     ],
     ...overrides,
-  }
-}
-
-function makeMembership(systemId: string): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
   }
 }
 

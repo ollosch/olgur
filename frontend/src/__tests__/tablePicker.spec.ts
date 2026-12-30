@@ -138,7 +138,6 @@ describe('TablePicker', () => {
 
     expect(input.attributes('aria-expanded')).toBe('true')
     const listbox = wrapper.find('[role="listbox"]')
-    expect(listbox.exists()).toBe(true)
     expect(input.attributes('aria-controls')).toBe(listbox.attributes('id'))
     expect(listbox.attributes('aria-label')).toBe('Tables options')
     expect(wrapper.find('[data-test="table-picker-count"]').text()).toBe('1 table')
@@ -150,7 +149,7 @@ describe('TablePicker', () => {
     const name = option.find('[data-test="table-picker-option-name"]')
     expect(name.text()).toBe('Bright <b>Table</b>')
     expect(name.find('b').exists()).toBe(false)
-    expect(name.find('span.text-red-400').exists()).toBe(true)
+    expect(name.find('[data-rule-context] span').text()).toBe('Bright')
   })
 
   it('searches immediately as the user types and shows no-results and clear states', async () => {

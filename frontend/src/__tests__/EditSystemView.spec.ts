@@ -221,7 +221,7 @@ describe('EditSystemView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="not-found"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="not-found"]').text()).toBe('System not found.')
     expect(wrapper.find('form').exists()).toBe(false)
   })
 
@@ -235,6 +235,8 @@ describe('EditSystemView', () => {
     const { wrapper } = await mountView()
 
     expect(wrapper.find('form').exists()).toBe(false)
-    expect(wrapper.find('[data-test="not-allowed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="not-allowed"]').text()).toBe(
+      'You do not have permission to edit this system.',
+    )
   })
 })

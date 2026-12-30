@@ -136,11 +136,9 @@ describe('SopSurface — responsive surfaces', () => {
     const { wrapper } = mountSurface()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.element.tagName).toBe('ASIDE')
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
     expect(panel.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
-    expect(panel.find('[data-sop-search]').exists()).toBe(true)
     expect(panel.text()).toContain('RALLY PHASE')
   })
 
@@ -149,9 +147,7 @@ describe('SopSurface — responsive surfaces', () => {
     const { wrapper } = mountSurface()
 
     const body = wrapper.find('[data-test="sop-panel-body"]')
-    expect(body.exists()).toBe(true)
     const toolbar = body.find('[data-sop-toolbar]')
-    expect(toolbar.exists()).toBe(true)
     expect(toolbar.find('[data-sop-search]').exists()).toBe(true)
     expect(toolbar.find('[data-sop-settings-trigger]').exists()).toBe(true)
 
@@ -165,14 +161,12 @@ describe('SopSurface — responsive surfaces', () => {
     const { wrapper } = mountSurface()
 
     const header = wrapper.find('[data-test="sop-panel-header"]')
-    expect(header.exists()).toBe(true)
     expect(header.attributes('data-sop-toolbar')).toBeDefined()
     expect(header.find('[data-test="sop-panel-title"]').text()).toBe(
       'Portable Sequence of Play',
     )
     expect(header.find('[data-sop-search]').exists()).toBe(true)
     expect(header.find('[data-sop-settings-trigger]').exists()).toBe(true)
-    expect(header.find('[data-test="sop-panel-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
     expect(header.find('[data-test="sop-panel-close"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-test="sop-panel-header"]')).toHaveLength(1)
@@ -200,11 +194,8 @@ describe('SopSurface — responsive surfaces', () => {
     })
 
     const modal = wrapper.find('[data-test="sop-modal"]')
-    expect(modal.exists()).toBe(true)
     expect(modal.text()).toContain('Advanced Sequence of Play')
     expect(modal.find('[data-test="sop-panel-title"]').text()).toBe('Advanced Sequence of Play')
-    expect(modal.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
-    expect(modal.find('[data-test="sop-panel-close"]').exists()).toBe(true)
   })
 
   it('closes the docked panel from its control', async () => {

@@ -30,19 +30,8 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import EditModuleView from '@/views/EditModuleView.vue'
-import type { Module, ModulePermissions, System } from '@/types/domain'
-
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': false,
-  'content.view_released': false,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
+import { makePermissions } from './helpers/fakeContentSource'
+import type { Module, System } from '@/types/domain'
 
 function makeSystem(): System {
   return {
@@ -68,7 +57,7 @@ function makeModule(overrides: Partial<Module> = {}): Module {
     is_core: false,
     sort_order: 3,
     draft_revision: 0,
-    permissions: { ...noModulePermissions, 'module.update': true },
+    permissions: makePermissions({ 'module.update': true }),
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
     ...overrides,
@@ -172,12 +161,14 @@ describe('EditModuleView', () => {
   })
 
   it('hides the form without module.update', async () => {
-    mockEditApi(makeModule({ permissions: { ...noModulePermissions } }))
+    mockEditApi(makeModule({ permissions: makePermissions() }))
 
     const { wrapper } = await mountView()
 
     expect(wrapper.find('form').exists()).toBe(false)
-    expect(wrapper.find('[data-test="not-allowed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="not-allowed"]').text()).toBe(
+      'You do not have permission to edit this module.',
+    )
   })
 
   it('shows a not-found state for an unknown module', async () => {
@@ -190,7 +181,7 @@ describe('EditModuleView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="not-found"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="not-found"]').text()).toBe('Module not found.')
     expect(wrapper.find('form').exists()).toBe(false)
   })
 })

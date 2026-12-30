@@ -82,8 +82,8 @@ describe('ResetPasswordRequestView', () => {
 
   it('renders the email form', async () => {
     const wrapper = await mountView()
-    expect(wrapper.find('input[type="email"]').exists()).toBe(true)
-    expect(wrapper.find('button[type="submit"]').exists()).toBe(true)
+    expect(wrapper.find('input[type="email"]').attributes('required')).toBeDefined()
+    expect(wrapper.find('button[type="submit"]').text()).toContain('Send Reset Link')
   })
 
   it('calls auth.sendResetLink once with the email on submit', async () => {

@@ -75,11 +75,9 @@ describe('UnitStepRow', () => {
     })
 
     const row = wrapper.find('[data-test="unit-step-row"]')
-    expect(row.exists()).toBe(true)
     expect(row.attributes('data-unit-id')).toBe('unit-1')
 
     const bands = wrapper.find('[data-test="unit-step-bands"]')
-    expect(bands.exists()).toBe(true)
     expect(wrapper.find('[data-test="unit-step-pips"]').attributes('aria-label')).toBe(
       '3 of 4 steps remaining',
     )
@@ -109,7 +107,6 @@ describe('UnitStepRow', () => {
     })
 
     const slot = wrapper.find('[data-test="unit-badge-slot"]')
-    expect(slot.exists()).toBe(true)
     const slotChildren = slot.findAll('[data-test]').map((child) => child.attributes('data-test'))
     expect(slotChildren).toEqual(['unit-loss-state', 'formation-unit-assigned-badge'])
     expect(slot.find('[data-test="unit-loss-state"]').text()).toBe('Dead')

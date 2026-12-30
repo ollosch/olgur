@@ -98,13 +98,17 @@ describe('LoginView', () => {
 
   it('renders email and password inputs', () => {
     const wrapper = mountView()
-    expect(wrapper.find('input[type="email"]').exists()).toBe(true)
-    expect(wrapper.find('input[type="password"]').exists()).toBe(true)
+    expect(
+      wrapper.findAll('input').map((input) => [input.attributes('id'), input.attributes('type')]),
+    ).toEqual([
+      ['email', 'email'],
+      ['password', 'password'],
+    ])
   })
 
   it('renders login button', () => {
     const wrapper = mountView()
-    expect(wrapper.find('button[type="submit"]').exists()).toBe(true)
+    expect(wrapper.find('button[type="submit"]').text()).toContain('Login')
   })
 
   it('calls auth.login with form values on submit', async () => {

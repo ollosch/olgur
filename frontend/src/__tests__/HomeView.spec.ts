@@ -31,7 +31,12 @@ import HomeView from '@/views/HomeView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
-import type { DiscoverableSystem, Membership, System, User } from '@/types/domain'
+import {
+  makeMembership,
+  makeSystem as sharedSystem,
+  makeUser,
+} from './helpers/fakeContentSource'
+import type { DiscoverableSystem, User } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -59,32 +64,6 @@ function buildRouter() {
   })
 }
 
-function makeUser(overrides: Partial<User> = {}): User {
-  return {
-    id: 'user1',
-    name: 'Test User',
-    email: 'test@example.com',
-    email_verified_at: '2024-01-01T00:00:00Z',
-    super_admin: false,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-function makeSystem(id: string, name: string): System {
-  return {
-    id,
-    slug: id,
-    name,
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
 function makeDiscoverable(id: string, name: string): DiscoverableSystem {
   return {
     id,
@@ -93,19 +72,6 @@ function makeDiscoverable(id: string, name: string): DiscoverableSystem {
     description: null,
     cover_image: null,
     release_summary: { released_module_count: 1, released_modules: [] },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeMembership(systemId: string): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: { bookmarks: [] },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -152,12 +118,12 @@ describe('HomeView', () => {
   it('renders My Systems and Other Systems in separate sections', async () => {
     const { systemStore, membershipStore, wrapper } = mountHome()
 
-    systemStore.systems = [makeSystem('sys1', 'My Game')]
+    systemStore.systems = [sharedSystem('sys1', { name: 'My Game', config: null })]
     systemStore.discoverableSystems = [
       makeDiscoverable('sys1', 'My Game'),
       makeDiscoverable('sys2', 'Public Game'),
     ]
-    membershipStore.membershipsBySystem = { sys1: makeMembership('sys1') }
+    membershipStore.membershipsBySystem = { sys1: makeMembership('sys1', { bookmarks: [] }) }
 
     await flushPromises()
 
@@ -195,11 +161,10 @@ describe('HomeView', () => {
   })
 
   it('shows a verification notice for unverified users without loading systems', async () => {
-    const { systemStore, wrapper } = mountHome(makeUser({ email_verified_at: null }), false)
+    const { systemStore, wrapper } = mountHome(makeUser('user1', { email_verified_at: null }), false)
 
     await flushPromises()
 
-    expect(wrapper.find('[data-test="verification-notice"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('verify your email')
     expect(systemStore.initialized).toBe(false)
     expect(mockGet).not.toHaveBeenCalled()
@@ -207,7 +172,7 @@ describe('HomeView', () => {
 
   it('resends verification email from the unverified notice', async () => {
     mockPost.mockResolvedValue({ ok: true, data: undefined })
-    const { wrapper } = mountHome(makeUser({ email_verified_at: null }), false)
+    const { wrapper } = mountHome(makeUser('user1', { email_verified_at: null }), false)
 
     await flushPromises()
     await wrapper.find('[data-test="resend-verification"]').trigger('click')

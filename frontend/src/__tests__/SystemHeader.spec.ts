@@ -14,21 +14,11 @@ vi.mock('vue-sonner', () => ({
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 function passthrough(name: string) {
   return defineComponent({ name, template: '<div><slot /></div>' })
@@ -188,7 +178,6 @@ describe('SystemHeader — draft/release switch', () => {
       await seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const wrapper = mountHeader()
 
-      expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Draft')
       expect(wrapper.text()).toContain('Release')
     })
@@ -223,7 +212,6 @@ describe('SystemHeader — draft/release switch', () => {
 
       const wrapper = mountHeader()
 
-      expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Draft')
     })
 
@@ -437,16 +425,14 @@ describe('SystemHeader — draft/release switch', () => {
       await seedSelectableModules(['exp1'])
       const wrapper = mountHeader()
 
-      expect(wrapper.find('[data-test="system-menu"]').exists()).toBe(true)
-      expect(wrapper.find('[data-module-id="all"]').exists()).toBe(true)
-      expect(wrapper.find('[data-module-id="exp1"]').exists()).toBe(true)
+      expect(wrapper.find('[data-module-id="all"]').text()).toBe('Core only')
+      expect(wrapper.find('[data-module-id="exp1"]').text()).toBe('Module exp1')
     })
 
     it('renders module items in the system menu when multiple non-core modules exist', async () => {
       await seedSelectableModules(['exp1', 'exp2'])
       const wrapper = mountHeader()
 
-      expect(wrapper.find('[data-module-id="all"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Module exp1')
       expect(wrapper.text()).toContain('Module exp2')
     })
@@ -546,7 +532,6 @@ describe('SystemHeader — draft/release switch', () => {
       useOnline().online.value = false
       const offlineHeader = mountHeader()
       const retry = offlineHeader.find('[data-test="retry-connection"]')
-      expect(retry.exists()).toBe(true)
       expect(retry.text()).toBe('Retry connection')
     })
 
@@ -615,7 +600,6 @@ describe('SystemHeader — draft/release switch', () => {
 
       expect(bootstrap).not.toHaveBeenCalled()
       expect(useOnline().online.value).toBe(false)
-      expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="retry-connection"]').text()).toBe('Retry connection')
       expect(mockToastError).toHaveBeenCalledWith('Still offline — could not reach the server.')
       expect(mockToastSuccess).not.toHaveBeenCalled()
@@ -688,7 +672,6 @@ describe('SystemHeader — draft/release switch', () => {
       const panel = useGameDataPanelStore()
       const button = wrapper.find('[data-test="terrain-chart-toolbar-button"]')
 
-      expect(button.exists()).toBe(true)
       expect(button.attributes('title')).toBe('Terrain Effects Chart')
       expect(button.attributes('aria-label')).toBe('Terrain Effects Chart')
       expect(button.attributes('aria-pressed')).toBe('false')
@@ -744,7 +727,6 @@ describe('SystemHeader — draft/release switch', () => {
       const panel = useGameDataPanelStore()
       const button = wrapper.find('[data-test="tank-tool-toolbar-button"]')
 
-      expect(button.exists()).toBe(true)
       expect(button.attributes('title')).toBe('Tank Tool')
       expect(button.attributes('aria-label')).toBe('Tank Tool')
       expect(button.attributes('aria-pressed')).toBe('false')
@@ -814,7 +796,6 @@ describe('SystemHeader — draft/release switch', () => {
       const gameDataPanel = useGameDataPanelStore()
       const button = wrapper.find('[data-test="formation-manager-toolbar-button"]')
 
-      expect(button.exists()).toBe(true)
       expect(button.attributes('title')).toBe('Formation Manager')
 
       await button.trigger('click')
@@ -848,7 +829,6 @@ describe('SystemHeader — draft/release switch', () => {
       const panel = useGameDataPanelStore()
       const button = wrapper.find('[data-test="tables-toolbar-button"]')
 
-      expect(button.exists()).toBe(true)
       expect(button.attributes('title')).toBe('Tables')
       expect(button.attributes('aria-pressed')).toBe('false')
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)

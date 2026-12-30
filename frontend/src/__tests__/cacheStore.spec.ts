@@ -65,10 +65,6 @@ import type {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeSystem(id: string): System {
-  return sharedSystem(id)
-}
-
 function makeModule(
   id: string,
   permissions: ModulePermissions = makePermissions({ 'content.view_released': true }),
@@ -162,7 +158,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('pins a system: writes system, modules, manifests, content and meta to IndexedDB', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     const entry = makeManifestEntry('mod1')
     seedApi(system, [module], [entry])
@@ -196,7 +192,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('unpins a system: removes system, manifests, content and meta', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -212,7 +208,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('tracks the registry with name, version, required metadata and size accounting', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -233,7 +229,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('loads the registry from IndexedDB and reports storage usage without navigator.storage', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -251,7 +247,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('only caches released-content modules, skipping draft-only modules', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const released = makeModule('mod1', makePermissions({ 'content.view_released': true }))
     const draftOnly = makeModule('mod2', makePermissions({ 'content.view_draft': true }))
     seedApi(system, [released, draftOnly], [makeManifestEntry('mod1'), makeManifestEntry('mod2')])
@@ -269,7 +265,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('does not mark a system cached when no module has released content', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const draftOnly = makeModule('mod1', makePermissions({ 'content.view_draft': true }))
     seedApi(system, [draftOnly], [makeManifestEntry('mod1')])
 
@@ -282,7 +278,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('skips a module whose manifest entry has null content without throwing', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     const nullEntry = { ...makeManifestEntry('mod1'), content: null } as unknown as ManifestEntry
     seedApi(system, [module], [nullEntry])
@@ -295,7 +291,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('skips a module whose permissions map is missing without throwing', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const noPerms = makeModule('mod1')
     noPerms.permissions = undefined as unknown as Module['permissions']
     seedApi(system, [noPerms], [makeManifestEntry('mod1')])
@@ -318,7 +314,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('returns no-content when a manifest entry has no version_id', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [{ ...makeManifestEntry('mod1'), version_id: null }])
 
@@ -329,7 +325,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('returns skipped when a pin for the same system is already running', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -342,7 +338,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('marks pinInProgress while pinning and clears it when done', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -357,7 +353,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('rejects and leaves nothing cached when a content download returns null', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
     mockRequest.mockImplementation(() => Promise.resolve(null))
@@ -373,7 +369,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('aborts an IndexedDB batch write without touching an existing copy', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -393,7 +389,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('keeps an older usable copy when a later download is incomplete', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -417,7 +413,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('caches every readable released module, including inactive ones', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
     seedApi(system, [core, inactive], [makeManifestEntry('core'), makeManifestEntry('inactive')])
@@ -430,7 +426,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('does not prefetch Rule images while caching content', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     const entry = makeManifestEntry('mod1')
     seedApi(system, [module], [entry])
@@ -456,7 +452,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('aborts before writing when the pending size exceeds available quota', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -476,7 +472,7 @@ describe('useCacheStore — offline pinning', () => {
   })
 
   it('reads a complete device copy from IndexedDB without network', async () => {
-    const system = makeSystem('cached')
+    const system = sharedSystem('cached')
     const module = makeModule('mod1')
     await idbPut('systems', 'cached', { system, modules: [module] })
     await idbPut('manifests', 'cached:mod1', makeManifestEntry('mod1'))
@@ -528,7 +524,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('pins a system that has no device copy yet', async () => {
-    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1')])
+    seedApi(sharedSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1')])
 
     const store = useCacheStore()
 
@@ -537,7 +533,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('refreshes metadata only when every readable Module is already cached at its version', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -558,7 +554,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('refreshes metadata only when pinSystem is called on an unchanged copy', async () => {
-    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1')])
+    seedApi(sharedSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1')])
 
     const store = useCacheStore()
     expect(await store.pinSystem('sys1')).toBe('pinned')
@@ -575,7 +571,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('updates system metadata and cachedAt on an unchanged refresh without rewriting content', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -602,7 +598,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('fetches only a changed Module when one Module gets a new version', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -632,7 +628,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('fetches only the Module whose revision changed in a same-version Back-edit', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -662,7 +658,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('fetches only a newly readable Module', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core], [makeManifestEntry('core')])
@@ -686,7 +682,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('retains a removed Module device copy while refreshing the remaining Module', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -713,7 +709,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('keeps the whole cached copy when no Module is viewable anymore', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -746,7 +742,7 @@ describe('useCacheStore — automatic sync', () => {
     { store: 'manifests' as const, key: 'sys1:exp' },
     { store: 'releasedContent' as const, key: 'sys1:exp:index' },
   ])('refetches only a Module missing its cached $store record', async ({ store: idbStore, key }) => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -768,7 +764,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('leaves every cached record intact when a changed Module download fails', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const exp = { ...makeModule('exp'), is_core: false, sort_order: 1 }
     seedApi(system, [core, exp], [makeManifestEntry('core'), makeManifestEntry('exp')])
@@ -801,7 +797,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('caches a newly readable Module even when it shares the existing version label', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
     seedApi(system, [core], [makeManifestEntry('core')])
@@ -835,7 +831,7 @@ describe('useCacheStore — automatic sync', () => {
   it.each(['cachedReleases', 'cachedRevisions', 'cachedDraftModules'] as const)(
     'discards a device copy whose metadata is missing %s',
     async (missingField) => {
-      const system = makeSystem('sys1')
+      const system = sharedSystem('sys1')
       const module = makeModule('mod1')
       seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -860,7 +856,7 @@ describe('useCacheStore — automatic sync', () => {
   )
 
   it('discards a copy with incomplete metadata when its manifest is read directly', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -879,7 +875,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('discards a copy with incomplete metadata when source content is read directly', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
@@ -900,7 +896,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('re-pins a device copy with incomplete metadata instead of repairing it', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
     seedApi(system, [core], [makeManifestEntry('core')])
@@ -940,7 +936,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('re-pins without removing other cached systems', async () => {
-    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '2.0', 'v2')])
+    seedApi(sharedSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '2.0', 'v2')])
 
     const store = useCacheStore()
     await idbPut('meta', 'sys1', {
@@ -974,7 +970,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('keeps Modules cached by another account readable after a narrower account sync', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const expansion = {
       ...makeModule('exp', makePermissions({ 'content.view_released': true })),
@@ -1021,7 +1017,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('keeps the old device copy when all system metadata requests fail', async () => {
-    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '1.0', 'v1')])
+    seedApi(sharedSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '1.0', 'v1')])
 
     const store = useCacheStore()
     await store.pinSystem('sys1')
@@ -1038,7 +1034,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('records each Module release revision and re-pins a same-version Back-edit', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     seedApi(system, [core], [makeManifestEntry('core', '1.0', 'v1', 0)])
 
@@ -1062,7 +1058,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('refreshes metadata only when version and revision both match', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     seedApi(system, [core], [makeManifestEntry('core', '1.0', 'v1', 3)])
 
@@ -1083,7 +1079,7 @@ describe('useCacheStore — automatic sync', () => {
   })
 
   it('loads a preserved Module from the real cache in a signed-out reader', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const core = makeModule('core')
     const expansion = {
       ...makeModule('exp', makePermissions({ 'content.view_released': true })),
@@ -1208,7 +1204,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('writes Draft content to its own store without touching Released content', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
@@ -1254,7 +1250,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('keeps the previous Draft copy and Released copy when a Draft refresh fails', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
@@ -1282,7 +1278,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('caches Draft content for a Module with no Released copy', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': false }),
@@ -1318,7 +1314,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('registers a Draft-only System and keeps its metadata reopenable', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': false }),
@@ -1355,7 +1351,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('keeps cached Draft records and module ids when refreshing the Released copy', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
@@ -1382,7 +1378,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('writes reactive store metadata as plain structured-cloneable records', async () => {
-    const system = reactive(makeSystem('sys1'))
+    const system = reactive(sharedSystem('sys1'))
     const module = reactive(
       makeModule(
         'mod1',
@@ -1403,7 +1399,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('keeps earlier Draft records when writing the refreshed copy fails', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
@@ -1427,7 +1423,7 @@ describe('useCacheStore — Draft content caching', () => {
   })
 
   it('removes Draft records when the device copy is explicitly removed', async () => {
-    const system = makeSystem('sys1')
+    const system = sharedSystem('sys1')
     const module = makeModule(
       'mod1',
       makePermissions({ 'content.view_draft': true, 'content.view_released': true }),

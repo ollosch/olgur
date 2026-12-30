@@ -5,21 +5,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import RuleContent from '@/components/RuleContent.vue'
@@ -306,7 +296,6 @@ describe('RuleContent', () => {
     })
 
     const image = wrapper.find('img')
-    expect(image.exists()).toBe(true)
     expect(image.attributes('src')).toContain('/api/images/sys1/core/rules/battle-mat.png')
   })
 
@@ -361,7 +350,6 @@ describe('Rule-link surfaces', () => {
 
   function expectCoreContextLink(wrapper: ReturnType<typeof mount>): void {
     const link = wrapper.find('a[data-rule-number="E.1"]')
-    expect(link.exists()).toBe(true)
     expect(link.attributes('data-rule-state')).toBe('inactive')
     expect(link.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
       'core',

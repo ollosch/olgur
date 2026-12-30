@@ -6,21 +6,11 @@ import type { Router } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import SystemView from '@/views/SystemView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
@@ -45,6 +35,7 @@ import {
   makeModule as sharedModule,
   makeRule as sharedRule,
   makeSystem as sharedSystem,
+  makeUser,
 } from './helpers/fakeContentSource'
 import type { SeedModuleOptions } from './helpers/fakeContentSource'
 import type {
@@ -56,7 +47,6 @@ import type {
   ModulePermissions,
   Rule,
   System,
-  User,
 } from '@/types/domain'
 
 // jsdom does not implement element scrolling; the rule view scrolls to the top
@@ -127,17 +117,6 @@ function makeBookmark(id: string, overrides: Partial<BookmarkEntry> = {}): Bookm
     label: `Rule ${id}`,
     sublabel: id,
     ...overrides,
-  }
-}
-
-function makeUser(id = 'user1'): User {
-  return {
-    id,
-    name: id === 'user1' ? 'Test User' : 'Other User',
-    email: `${id}@example.com`,
-    super_admin: false,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
   }
 }
 
@@ -597,7 +576,6 @@ describe('signed-out and offline reader', () => {
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.selectedSourceMissing).toBe(true)
     expect(contentStore.rulesByModule['core']).toBeUndefined()
-    expect(wrapper.find('[data-test="source-missing"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('The selected Draft source is not available')
     expect(contentSource.calls.apiGet).toHaveLength(0)
   })
@@ -625,7 +603,6 @@ describe('signed-out and offline reader', () => {
     const contentStore = useContentStore()
 
     const link = wrapper.find('a[data-rule-number="X.1"]')
-    expect(link.exists()).toBe(true)
     expect(link.attributes('data-rule-state')).toBe('inactive')
 
     await link.trigger('click')
@@ -647,7 +624,9 @@ describe('signed-out and offline reader', () => {
     const panel = mount(BookmarksTab, { global: { plugins: [pinia, router] } })
     await flushPromises()
 
-    expect(panel.find('[data-test="bookmarks-readonly"]').exists()).toBe(true)
+    expect(panel.find('[data-test="bookmarks-readonly"]').text()).toContain(
+      'Bookmarks are read-only',
+    )
     expect(panel.text()).toContain('Shared Expansion Rule')
     expect(panel.text()).toContain('Removed Rule')
 
@@ -685,7 +664,6 @@ describe('signed-out and offline reader', () => {
       'Saved Draft Core',
     ])
     expect(contentStore.draftAccessUnverified).toBe(true)
-    expect(wrapper.find('[data-test="draft-access-unverified"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Draft is read-only')
 
     // Revoked Draft permission never starts a new Draft download.

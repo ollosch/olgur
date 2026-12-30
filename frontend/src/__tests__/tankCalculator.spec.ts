@@ -5,21 +5,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import TankToolSurface from '@/tools/tank/components/TankToolSurface.vue'
 import { useContentStore } from '@/stores/content'
@@ -433,7 +423,6 @@ describe('Tank Tool unified Calculator', () => {
   it('defaults to given-hit To Kill mode with picker eligibility', async () => {
     const { wrapper, store } = await setupCalculator()
 
-    expect(calc(wrapper).exists()).toBe(true)
     expect(store.calculator).toEqual({
       attackerId: null,
       targetId: null,
@@ -451,7 +440,6 @@ describe('Tank Tool unified Calculator', () => {
         .findAll('span')
         .some((span) => span.text().trim() === 'Ammo'),
     ).toBe(false)
-    expect(existsByTest(wrapper, 'tank-calculator-empty')).toBe(true)
     expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('attacker')
     expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('target vehicle')
 
@@ -486,7 +474,6 @@ describe('Tank Tool unified Calculator', () => {
     const { wrapper } = await setupWorkedExample()
 
     expect(existsByTest(wrapper, 'tank-calculator-empty')).toBe(false)
-    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
 
     const zones = byTest(wrapper, 'tank-kill-diagram').findAll(
       '[data-test^="kill-matrix-zone-"]',
@@ -544,7 +531,7 @@ describe('Tank Tool unified Calculator', () => {
     expect(legend.text()).toMatch(/Critical Hit/i)
     expect(legend.text()).toMatch(/Direct fire/i)
     expect(legend.text()).toMatch(/Hull Down/i)
-    expect(legend.find('[data-test="kill-matrix-probability-legend"]').exists()).toBe(true)
+    expect(legend.find('[data-test="kill-matrix-probability-legend"]').text()).toContain('High')
 
     expect(existsByTest(wrapper, 'kill-matrix-details-empty')).toBe(true)
     await clickTest(wrapper, 'kill-matrix-tile-front-hull')
@@ -660,7 +647,6 @@ describe('Tank Tool unified Calculator', () => {
     store.calculator.ammo = 'APDS'
     await nextTick()
     expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('disabled')).toBeUndefined()
-    expect(existsByTest(wrapper, 'tank-calculator-unavailable')).toBe(true)
     expect(byTest(wrapper, 'kill-matrix-reason').text()).toContain('APDS ammunition')
 
     await selectAttacker(wrapper, 'o-bazooka')
@@ -684,7 +670,6 @@ describe('Tank Tool unified Calculator', () => {
     nonVehicle.store.calculator.targetId = 'o-bazooka'
     nonVehicle.store.calculator.range = 13
     await nextTick()
-    expect(existsByTest(nonVehicle.wrapper, 'tank-calculator-unavailable')).toBe(true)
     expect(byTest(nonVehicle.wrapper, 'kill-matrix-reason').text()).toMatch(/Ordnance|vehicle/i)
 
     const unusable = await setupCalculator()
@@ -692,26 +677,22 @@ describe('Tank Tool unified Calculator', () => {
     unusable.store.calculator.targetId = 'v-t34'
     unusable.store.calculator.range = 13
     await nextTick()
-    expect(existsByTest(unusable.wrapper, 'tank-calculator-unavailable')).toBe(true)
     expect(byTest(unusable.wrapper, 'kill-matrix-reason').text()).toMatch(/machine gun/i)
 
     const badAmmo = await setupWorkedExample()
     badAmmo.store.calculator.ammo = 'HE'
     await nextTick()
-    expect(existsByTest(badAmmo.wrapper, 'tank-calculator-unavailable')).toBe(true)
     expect(byTest(badAmmo.wrapper, 'kill-matrix-reason').text()).toMatch(/HE|out of scope/i)
 
     const unavailableAmmo = await setupWorkedExample()
     unavailableAmmo.store.calculator.ammo = 'HEAT'
     await nextTick()
-    expect(existsByTest(unavailableAmmo.wrapper, 'tank-calculator-unavailable')).toBe(true)
     expect(byTest(unavailableAmmo.wrapper, 'kill-matrix-reason').text()).toMatch(
       /HEAT ammunition/i,
     )
 
     const longRange = await setupWorkedExample()
     await setTestValue(longRange.wrapper, 'tank-calculator-range', '79')
-    expect(existsByTest(longRange.wrapper, 'tank-kill-diagram')).toBe(true)
     expect(
       byTest(longRange.wrapper, 'kill-matrix-tile-front-hull').attributes('data-available'),
     ).toBe('false')
@@ -728,7 +709,6 @@ describe('Tank Tool unified Calculator', () => {
     const attackerException = await setupWorkedExample()
     await selectAttacker(attackerException.wrapper, 'v-range-exception')
     await setTestValue(attackerException.wrapper, 'tank-calculator-range', '13')
-    expect(existsByTest(attackerException.wrapper, 'tank-kill-diagram')).toBe(true)
     const attackerFrontHull = byTest(attackerException.wrapper, 'kill-matrix-tile-front-hull')
     expect(attackerFrontHull.attributes('data-available')).toBe('true')
     expect(attackerFrontHull.text()).toContain('TK#')
@@ -736,7 +716,6 @@ describe('Tank Tool unified Calculator', () => {
     const targetException = await setupWorkedExample()
     await selectTarget(targetException.wrapper, 'v-armor-exception')
     await setTestValue(targetException.wrapper, 'tank-calculator-range', '13')
-    expect(existsByTest(targetException.wrapper, 'tank-kill-diagram')).toBe(true)
     const targetFrontHull = byTest(targetException.wrapper, 'kill-matrix-tile-front-hull')
     expect(targetFrontHull.attributes('data-available')).toBe('true')
     expect(targetFrontHull.text()).toContain('TK#')
@@ -745,9 +724,6 @@ describe('Tank Tool unified Calculator', () => {
   it('provides accessible controls and semantic result buttons', async () => {
     const { wrapper } = await setupWorkedExample()
 
-    expect(byTest(wrapper, 'tank-calculator-layout').exists()).toBe(true)
-    expect(byTest(wrapper, 'tank-calculator-output').exists()).toBe(true)
-    expect(byTest(wrapper, 'tank-calculator-controls').exists()).toBe(true)
     expect(byTest(wrapper, 'tank-calculator-range').attributes('aria-label')).toBe(
       'Range in hexes',
     )
@@ -816,7 +792,6 @@ describe('Tank Tool unified Calculator', () => {
     const { wrapper } = await setupWorkedExample()
 
     const input = byTest(wrapper, 'tank-calculator-range')
-    expect(input.exists()).toBe(true)
     expect(input.attributes('type')).toBe('number')
   })
 })

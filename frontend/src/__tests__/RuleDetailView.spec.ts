@@ -5,21 +5,11 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import { useContentStore } from '@/stores/content'
@@ -180,12 +170,10 @@ describe('RuleDetailView history navigation', () => {
     const back = wrapper.find('button[aria-label="Back"]')
     const forward = wrapper.find('button[aria-label="Forward"]')
 
-    expect(back.exists()).toBe(true)
     expect(back.attributes('title')).toBe('Back')
     expect(back.find('svg').exists()).toBe(true)
     expect(back.text()).toBe('')
 
-    expect(forward.exists()).toBe(true)
     expect(forward.attributes('title')).toBe('Forward')
     expect(forward.find('svg').exists()).toBe(true)
     expect(forward.text()).toBe('')
@@ -199,12 +187,10 @@ describe('RuleDetailView history navigation', () => {
     const back = wrapper.find('button[aria-label="Back"]')
     const forward = wrapper.find('button[aria-label="Forward"]')
 
-    expect(back.exists()).toBe(true)
     expect(back.attributes('title')).toBe('Back')
     expect(back.find('svg').exists()).toBe(true)
     expect(back.text()).toBe('')
 
-    expect(forward.exists()).toBe(true)
     expect(forward.attributes('title')).toBe('Forward')
     expect(forward.find('svg').exists()).toBe(true)
     expect(forward.text()).toBe('')
@@ -255,8 +241,6 @@ describe('RuleDetailView history navigation', () => {
   it('renders breadcrumb links and navigates when a clickable segment is clicked', async () => {
     const { wrapper, router } = await mountAtRule('leaf', 0)
     const nav = wrapper.find('nav[aria-label="Rule breadcrumb"]')
-
-    expect(nav.exists()).toBe(true)
 
     const links = nav.findAll('[data-test="rule-breadcrumb-link"]')
     expect(links).toHaveLength(2)

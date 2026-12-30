@@ -5,15 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('../../__tests__/helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('../../__tests__/helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import { useContentStore } from '@/stores/content'

@@ -6,35 +6,26 @@ import {
 } from '@/lib/contentMutations'
 import type { MutatedKind } from '@/lib/contentMutations'
 import type { ApiResult } from '@/lib/http'
+import {
+  makeIndexEntry as sharedIndexEntry,
+  makeRule as sharedRule,
+} from './helpers/fakeContentSource'
 import type { ContentMode, IndexEntry, Rule } from '@/types/domain'
 
 function makeRule(id: string, parentId: string | null = null, overrides: Partial<Rule> = {}): Rule {
-  return {
-    id,
+  return sharedRule(id, {
     module_id: 'mod1',
     parent_id: parentId,
     number: id,
     title: `Original ${id}`,
     content: 'old\ntext',
     sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
     ...overrides,
-  }
+  })
 }
 
 function makeIndexEntry(id: string, term: string): IndexEntry {
-  return {
-    id,
-    module_id: 'mod1',
-    parent_id: null,
-    term,
-    definition: 'A definition.',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedIndexEntry(id, { module_id: 'mod1', term })
 }
 
 interface SavedCopyCall {

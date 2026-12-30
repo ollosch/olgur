@@ -9,21 +9,11 @@ vi.mock('vue-sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import TableSurface from '@/tools/table/components/TableSurface.vue'
 import SystemView from '@/views/SystemView.vue'
@@ -314,12 +304,10 @@ describe('TableSurface', () => {
     const { wrapper, open } = mountSurface()
 
     const panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(wrapper.find('[data-test="table-modal"]').exists()).toBe(false)
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+2')
-    expect(panel.find('[data-test="table-picker-input"]').exists()).toBe(true)
     expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(1)
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
@@ -333,13 +321,10 @@ describe('TableSurface', () => {
 
     const panel = wrapper.find('[data-test="table-panel"]')
     const header = panel.find('[data-test="table-panel-header"]')
-    expect(header.exists()).toBe(true)
     expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
-    expect(header.find('[data-test="table-panel-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="table-panel-pin"]').exists()).toBe(true)
     expect(header.find('[data-test="table-panel-close"]').exists()).toBe(true)
-    expect(header.find('[data-test="table-picker"]').exists()).toBe(true)
     expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
     expect(panel.findAll('[data-test="table-panel-header"]')).toHaveLength(1)
     expect(panel.findAll('[data-table-title]')).toHaveLength(1)
@@ -351,13 +336,11 @@ describe('TableSurface', () => {
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="table-panel-header"]')
 
-    expect(header.exists()).toBe(true)
     expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
     for (const control of ['table-panel-pin', 'table-panel-close']) {
       const element = header.find(`[data-test="${control}"]`)
-      expect(element.exists()).toBe(true)
       expect(element.attributes('aria-label')).toBeTruthy()
     }
   })
@@ -367,7 +350,6 @@ describe('TableSurface', () => {
     const { wrapper, open } = mountSurface()
 
     const modal = wrapper.find('[data-test="table-modal"]')
-    expect(modal.exists()).toBe(true)
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
     expect(modal.text()).toContain('A11.4 Ambush')
 
@@ -480,7 +462,6 @@ describe('SystemView minimal table surface', () => {
     expect(wrapper.find('[data-test="table-open"]').exists()).toBe(false)
 
     const button = wrapper.find('[data-test="tables-toolbar-button"]')
-    expect(button.exists()).toBe(true)
     expect(button.attributes('title')).toBe('Tables')
 
     await button.trigger('click')
@@ -491,7 +472,6 @@ describe('SystemView minimal table surface', () => {
     expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
     expect(button.attributes('aria-pressed')).toBe('true')
     let panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+x')
@@ -509,7 +489,6 @@ describe('SystemView minimal table surface', () => {
     expect(useGameDataPanelStore().tableOpen).toBe(true)
     expect(button.attributes('aria-pressed')).toBe('true')
     panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
     pickerInput = panel.find('[data-test="table-picker-input"]')
     expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
 
@@ -619,7 +598,6 @@ describe('SystemView minimal table surface', () => {
     expect(useGameDataPanelStore().tableOpen).toBe(true)
     expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
     const panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe(
       'A7 Infantry Fire Table (IFT)',
     )
@@ -631,9 +609,7 @@ describe('SystemView minimal table surface', () => {
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
 
     const matrix = panel.find('[data-table-block][data-block-id="matrix"]')
-    expect(matrix.exists()).toBe(true)
     expect(matrix.attributes('data-block-kind')).toBe('grid')
-    expect(matrix.find('[data-grid-scroll]').find('table').exists()).toBe(true)
 
     const headerRows = matrix.findAll('thead tr[data-grid-header-row]')
     expect(headerRows).toHaveLength(5)
@@ -825,7 +801,6 @@ describe('SystemView minimal table surface', () => {
     await flushPromises()
 
     const sopButton = wrapper.find('[data-test="sop-toolbar-button"]')
-    expect(sopButton.exists()).toBe(true)
     await sopButton.trigger('click')
     await flushPromises()
 

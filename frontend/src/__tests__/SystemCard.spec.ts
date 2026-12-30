@@ -34,81 +34,12 @@ vi.mock('@/components/systems/ReleaseVersionDialog.vue', () => ({
 
 import SystemCard from '@/components/systems/SystemCard.vue'
 import { useSystemStore } from '@/stores/system'
-import type {
-  System,
-  SystemPermissions,
-  Membership,
-  Module,
-  ModulePermissions,
-} from '@/types/domain'
-
-const noSystemPermissions: SystemPermissions = {
-  'system.manage': false,
-  'membership.manage': false,
-  'module.create': false,
-}
-
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': false,
-  'content.view_released': true,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
-
-function makeModule(
-  id: string,
-  overrides: Partial<Omit<Module, 'permissions'>> & {
-    permissions?: Partial<ModulePermissions>
-  } = {},
-): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-    permissions: { ...noModulePermissions, ...overrides.permissions },
-  }
-}
-
-function makeSystem(overrides: Partial<System> = {}): System {
-  return {
-    id: 'sys1',
-    slug: 'sys-one',
-    name: 'System One',
-    description: null,
-    config: null,
-    permissions: { ...noSystemPermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-function makeMembership(): Membership {
-  return {
-    id: 'mem1',
-    system_id: 'sys1',
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import {
+  makeMembership,
+  makeModule as sharedModule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
+import type { System, Membership, Module } from '@/types/domain'
 
 const RouteStub = defineComponent({ name: 'RouteStub', template: '<div />' })
 
@@ -125,7 +56,7 @@ function makeRouter() {
 
 async function mountCard(
   membership: Membership | null = makeMembership(),
-  system: System = makeSystem(),
+  system: System = sharedSystem('sys1'),
   modules: Module[] = [],
 ) {
   const router = makeRouter()
@@ -171,7 +102,6 @@ describe('SystemCard', () => {
     const { wrapper, router } = await mountCard()
 
     const gear = wrapper.find('[data-test="system-details-gear"]')
-    expect(gear.exists()).toBe(true)
     expect(gear.attributes('aria-label')).toBe('System details')
 
     await gear.trigger('click')
@@ -188,7 +118,7 @@ describe('SystemCard', () => {
   })
 
   it('hides create, delete, and version actions from a plain member', async () => {
-    const { wrapper } = await mountCard(makeMembership(), makeSystem(), [makeModule('mod1')])
+    const { wrapper } = await mountCard(makeMembership(), sharedSystem('sys1'), [sharedModule({ id: 'mod1', isCore: false })])
     await expandCard(wrapper)
 
     const texts = buttonTexts(wrapper)
@@ -198,10 +128,10 @@ describe('SystemCard', () => {
   })
 
   it('shows New Module with module.create and opens the create dialog', async () => {
-    const system = makeSystem({
-      permissions: { ...noSystemPermissions, 'module.create': true },
+    const system = sharedSystem('sys1', {
+      permissions: { 'module.create': true },
     })
-    const { wrapper } = await mountCard(makeMembership(), system, [makeModule('mod1')])
+    const { wrapper } = await mountCard(makeMembership(), system, [sharedModule({ id: 'mod1', isCore: false })])
     await expandCard(wrapper)
 
     const create = wrapper.findAll('button').find((b) => b.text().trim() === '+ New Module')
@@ -214,10 +144,10 @@ describe('SystemCard', () => {
 
   it('gates each module Delete on that module permission instead of system.manage', async () => {
     const modules = [
-      makeModule('deletable', { permissions: { 'module.delete': true } }),
-      makeModule('locked'),
+      sharedModule({ id: 'deletable', isCore: false }, { permissions: { 'module.delete': true } }),
+      sharedModule({ id: 'locked', isCore: false }),
     ]
-    const { wrapper } = await mountCard(makeMembership(), makeSystem(), modules)
+    const { wrapper } = await mountCard(makeMembership(), sharedSystem('sys1'), modules)
     await expandCard(wrapper)
 
     expect(
@@ -239,10 +169,10 @@ describe('SystemCard', () => {
 
   it('shows Version only for modules with version.publish', async () => {
     const modules = [
-      makeModule('publishing', { permissions: { 'version.publish': true } }),
-      makeModule('plain'),
+      sharedModule({ id: 'publishing', isCore: false }, { permissions: { 'version.publish': true } }),
+      sharedModule({ id: 'plain', isCore: false }),
     ]
-    const { wrapper } = await mountCard(makeMembership(), makeSystem(), modules)
+    const { wrapper } = await mountCard(makeMembership(), sharedSystem('sys1'), modules)
     await expandCard(wrapper)
 
     expect(
@@ -258,7 +188,7 @@ describe('SystemCard', () => {
   })
 
   it('shows the expected actions for a system admin', async () => {
-    const system = makeSystem({
+    const system = sharedSystem('sys1', {
       permissions: {
         'system.manage': true,
         'membership.manage': true,
@@ -266,9 +196,10 @@ describe('SystemCard', () => {
       },
     })
     const modules = [
-      makeModule('managed', {
-        permissions: { 'module.delete': true, 'version.publish': true },
-      }),
+      sharedModule(
+        { id: 'managed', isCore: false },
+        { permissions: { 'module.delete': true, 'version.publish': true } },
+      ),
     ]
     const { wrapper } = await mountCard(makeMembership(), system, modules)
     await expandCard(wrapper)

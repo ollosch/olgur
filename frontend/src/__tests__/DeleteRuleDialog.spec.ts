@@ -5,15 +5,9 @@ import { setActivePinia, createPinia } from 'pinia'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import DeleteRuleDialog from '@/components/systems/DeleteRuleDialog.vue'
 import { useContentStore } from '@/stores/content'
@@ -58,8 +52,9 @@ describe('DeleteRuleDialog', () => {
     const child = rule('r2', { parent_id: 'r1' })
     const { wrapper } = await mountDialog(parent, [child])
 
-    expect(wrapper.find('[role="radio"][value="re_parent"]').exists()).toBe(true)
-    expect(wrapper.find('[role="radio"][value="recursive"]').exists()).toBe(true)
+    expect(
+      wrapper.findAll('[role="radio"]').map((radio) => radio.attributes('value')),
+    ).toEqual(['re_parent', 'recursive'])
   })
 
   it('hides the mode choice when the rule has no children', async () => {

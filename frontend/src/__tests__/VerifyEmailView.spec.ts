@@ -103,7 +103,6 @@ describe('VerifyEmailView', () => {
 
     await flushPromises()
     const btn = wrapper.find('button')
-    expect(btn.exists()).toBe(true)
     await btn.trigger('click')
     expect(pushSpy).toHaveBeenCalledWith({ name: 'login' })
   })

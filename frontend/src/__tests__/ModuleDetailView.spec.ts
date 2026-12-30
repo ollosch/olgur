@@ -33,85 +33,24 @@ import ModuleDetailView from '@/views/ModuleDetailView.vue'
 import { toast } from 'vue-sonner'
 import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
+import {
+  makeMembership,
+  makeModule as sharedModule,
+  makePermissions,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
 import { useSystemStore } from '@/stores/system'
 import type {
-  System,
   Module,
-  ModulePermissions,
-  SystemPermissions,
   Subscription,
-  Membership,
   ManifestEntry,
   PresentationSystem,
 } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const noModulePermissions: ModulePermissions = {
-  'module.update': false,
-  'module.delete': false,
-  'content.view_draft': false,
-  'content.view_released': false,
-  'content.edit': false,
-  'content.proofread': false,
-  'version.publish': false,
-  'version.amend_latest': false,
-  'subscription.manage': false,
-}
-
-const noSystemPermissions: SystemPermissions = {
-  'system.manage': false,
-  'membership.manage': false,
-  'module.create': false,
-}
-
-function makeSystem(overrides: Partial<System> = {}): System {
-  return {
-    id: 'sys1',
-    slug: 'sys-one',
-    name: 'System One',
-    description: null,
-    config: null,
-    permissions: { ...noSystemPermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-function makeModule(id: string, overrides: Partial<Module> = {}): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: id,
-    description: null,
-    config: null,
-    is_core: false,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: { ...noModulePermissions },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
 function makeSubscription(moduleId: string, editor = false): Subscription {
   return { id: `sub-${moduleId}`, module_id: moduleId, user_id: 'user1', editor }
-}
-
-function makeMembership(systemId = 'sys1'): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: { selected_module_id: null },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
 }
 
 interface ApiState {
@@ -152,7 +91,7 @@ function installMockApi(state: ApiState, events: string[] = []): void {
     if (url === '/me/memberships') {
       return Promise.resolve({
         ok: true,
-        data: { data: state.member ? [makeMembership()] : [] },
+        data: { data: state.member ? [makeMembership('sys1', { selected_module_id: null })] : [] },
       })
     }
     if (url === '/me/subscriptions') {
@@ -162,7 +101,7 @@ function installMockApi(state: ApiState, events: string[] = []): void {
       })
     }
     if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: makeSystem() } })
+      return Promise.resolve({ ok: true, data: { data: sharedSystem('sys1', { slug: 'sys-one', name: 'System One', config: null }) } })
     }
     if (url === '/systems/sys1/modules') {
       return Promise.resolve({ ok: true, data: { data: state.modules } })
@@ -179,7 +118,7 @@ function installMockApi(state: ApiState, events: string[] = []): void {
     if (url === '/systems') {
       return Promise.resolve({
         ok: true,
-        data: { data: state.member ? [makeSystem()] : [] },
+        data: { data: state.member ? [sharedSystem('sys1', { slug: 'sys-one', name: 'System One', config: null })] : [] },
       })
     }
     return Promise.resolve({ ok: true, data: { data: [] } })
@@ -250,7 +189,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('loads the system, modules, entitlements and manifest on a direct link', async () => {
-    mockDetailApi({ modules: [makeModule('expansion')] })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })] })
 
     await mountView()
 
@@ -272,9 +211,9 @@ describe('ModuleDetailView', () => {
 
   it('cancels a conflicting reader session before entering the system, then loads the manifest', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    systemStore.currentSystem = sharedSystem('old-system', { slug: 'sys-one', name: 'Old System', config: null })
     const events: string[] = []
-    mockDetailApi({ modules: [makeModule('expansion')], events })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], events })
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
     const enter = vi.spyOn(systemStore, 'enterSystem')
 
@@ -299,10 +238,10 @@ describe('ModuleDetailView', () => {
 
   it('re-enters a current system with no loaded modules before loading the manifest', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem()
+    systemStore.currentSystem = sharedSystem('sys1', { slug: 'sys-one', name: 'System One', config: null })
     systemStore.modulesBySystem = {}
     const events: string[] = []
-    mockDetailApi({ modules: [makeModule('expansion')], events })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], events })
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
     const enter = vi.spyOn(systemStore, 'enterSystem')
 
@@ -316,8 +255,8 @@ describe('ModuleDetailView', () => {
 
   it('loads the manifest for an already-loaded member system without cancelling or re-entering', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem()
-    systemStore.modulesBySystem = { sys1: [makeModule('expansion')] }
+    systemStore.currentSystem = sharedSystem('sys1', { slug: 'sys-one', name: 'System One', config: null })
+    systemStore.modulesBySystem = { sys1: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })] }
     const events: string[] = []
     mockDetailApi({ subscribedModuleIds: ['expansion'], events })
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
@@ -333,9 +272,9 @@ describe('ModuleDetailView', () => {
 
   it('shows the presentation to a non-member without entering the system or loading its manifest', async () => {
     const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    systemStore.currentSystem = sharedSystem('old-system', { slug: 'sys-one', name: 'Old System', config: null })
     const events: string[] = []
-    mockDetailApi({ member: false, modules: [makeModule('expansion')], events })
+    mockDetailApi({ member: false, modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], events })
     const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
     const enter = vi.spyOn(systemStore, 'enterSystem')
 
@@ -351,15 +290,18 @@ describe('ModuleDetailView', () => {
   })
 
   it('renders name, description, cover image and author metadata', async () => {
-    const module = makeModule('expansion', {
-      name: 'Expansion Pack',
-      description: 'Adds more content to the game.',
-      config: {
-        cover_image: 'https://example.com/expansion.png',
-        author: 'Jane Doe',
-        setting: 'Grimdark',
+    const module = sharedModule(
+      { id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false },
+      {
+        name: 'Expansion Pack',
+        description: 'Adds more content to the game.',
+        config: {
+          cover_image: 'https://example.com/expansion.png',
+          author: 'Jane Doe',
+          setting: 'Grimdark',
+        },
       },
-    })
+    )
 
     mockDetailApi({ modules: [module], subscribedModuleIds: ['expansion'] })
 
@@ -369,7 +311,6 @@ describe('ModuleDetailView', () => {
     expect(wrapper.text()).toContain('Adds more content to the game.')
 
     const cover = wrapper.find('[data-test="module-cover"]')
-    expect(cover.exists()).toBe(true)
     expect(cover.attributes('src')).toBe('https://example.com/expansion.png')
 
     const metadata = wrapper.find('[data-test="module-metadata"]')
@@ -381,10 +322,13 @@ describe('ModuleDetailView', () => {
   })
 
   it('shows textual release version details for a member', async () => {
-    const module = makeModule('expansion', {
-      name: 'Expansion Pack',
-      permissions: { ...noModulePermissions, 'content.view_draft': true },
-    })
+    const module = sharedModule(
+      { id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false },
+      {
+        name: 'Expansion Pack',
+        permissions: makePermissions({ 'content.view_draft': true }),
+      },
+    )
     mockDetailApi({
       modules: [module],
       subscribedModuleIds: ['expansion'],
@@ -406,7 +350,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('omits the cover image when the module has none', async () => {
-    mockDetailApi({ modules: [makeModule('expansion', { config: null })] })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false }, { config: null })] })
 
     const { wrapper } = await mountView()
 
@@ -416,7 +360,7 @@ describe('ModuleDetailView', () => {
 
   it('renders the current subscription state for a non-core module', async () => {
     mockDetailApi({
-      modules: [makeModule('expansion')],
+      modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })],
       subscribedModuleIds: ['expansion'],
     })
 
@@ -426,7 +370,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('renders the not-subscribed state for a non-core module', async () => {
-    mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], subscribedModuleIds: [] })
 
     const { wrapper } = await mountView()
 
@@ -436,7 +380,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('subscribes through a simulated payment and refreshes the subscription state', async () => {
-    const state = mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+    const state = mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], subscribedModuleIds: [] })
 
     mockPost.mockImplementation(() => {
       state.subscribed.push('expansion')
@@ -446,7 +390,6 @@ describe('ModuleDetailView', () => {
     const { wrapper } = await mountView()
     const shortcutStore = useShortcutStore()
 
-    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
     expect(shortcutStore.modalCount).toBe(0)
 
     await wrapper.find('[data-test="subscribe-button"]').trigger('click')
@@ -466,7 +409,7 @@ describe('ModuleDetailView', () => {
 
   it('unsubscribes through a simulated confirmation and refreshes the state', async () => {
     const state = mockDetailApi({
-      modules: [makeModule('expansion')],
+      modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })],
       subscribedModuleIds: ['expansion'],
     })
 
@@ -476,8 +419,6 @@ describe('ModuleDetailView', () => {
     })
 
     const { wrapper } = await mountView()
-
-    expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="unsubscribe-button"]').trigger('click')
     await wrapper.find('[data-test="confirm-subscription-action"]').trigger('click')
@@ -494,14 +435,15 @@ describe('ModuleDetailView', () => {
 
   it('shows the core module as non-unsubscribable', async () => {
     mockDetailApi({
-      modules: [makeModule('core', { name: 'Core', is_core: true })],
+      modules: [sharedModule({ id: 'core', systemId: 'sys1', name: 'core', isCore: false }, { name: 'Core', is_core: true })],
       subscribedModuleIds: ['core'],
     })
 
     const { wrapper } = await mountView('/systems/sys1/modules/core')
 
-    expect(wrapper.find('[data-test="core-not-unsubscribable"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('cannot be unsubscribed')
+    expect(wrapper.find('[data-test="core-not-unsubscribable"]').text()).toContain(
+      'cannot be unsubscribed',
+    )
     expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(false)
   })
@@ -509,14 +451,14 @@ describe('ModuleDetailView', () => {
   it('routes a non-member through Join before subscribing', async () => {
     const state = mockDetailApi({
       member: false,
-      modules: [makeModule('expansion', { name: 'Expansion' })],
+      modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false }, { name: 'Expansion' })],
       subscribedModuleIds: [],
     })
 
     mockPost.mockImplementation((url: string) => {
       if (url === '/systems/sys1/memberships') {
         state.member = true
-        return Promise.resolve({ ok: true, data: { data: makeMembership() } })
+        return Promise.resolve({ ok: true, data: { data: makeMembership('sys1', { selected_module_id: null }) } })
       }
       return Promise.resolve({ ok: true, data: { data: makeSubscription('expansion') } })
     })
@@ -543,7 +485,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('shows an error when subscribing is refused', async () => {
-    mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+    mockDetailApi({ modules: [sharedModule({ id: 'expansion', systemId: 'sys1', name: 'expansion', isCore: false })], subscribedModuleIds: [] })
     mockPost.mockRejectedValue({ type: 'forbidden' })
 
     const { wrapper } = await mountView()
@@ -559,7 +501,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('shows a not-found message when the module is not in the system', async () => {
-    mockDetailApi({ modules: [makeModule('core', { is_core: true })] })
+    mockDetailApi({ modules: [sharedModule({ id: 'core', systemId: 'sys1', name: 'core', isCore: false }, { is_core: true })] })
 
     const { wrapper } = await mountView('/systems/sys1/modules/missing')
 
@@ -568,7 +510,7 @@ describe('ModuleDetailView', () => {
   })
 
   it('navigates from a missing module back to system details', async () => {
-    mockDetailApi({ modules: [makeModule('core', { is_core: true })] })
+    mockDetailApi({ modules: [sharedModule({ id: 'core', systemId: 'sys1', name: 'core', isCore: false }, { is_core: true })] })
 
     const { wrapper, router } = await mountView('/systems/sys1/modules/missing')
     const back = wrapper.findAll('button').find((button) => button.text().includes('Back to system details'))

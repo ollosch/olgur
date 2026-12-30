@@ -2,21 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
-vi.mock('@/composables/useApi', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useApi: vi.fn(() => contentSource.api()) }
-})
+vi.mock('@/composables/useApi', async () => (await import('./helpers/fakeContentSourceMocks')).useApiMock())
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { ...actual, request: contentSource.request }
-})
+vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeContentSourceMocks')).httpRequestMock(importOriginal))
 
-vi.mock('@/stores/cacheStore', async () => {
-  const { contentSource } = await import('./helpers/fakeContentSource')
-  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
-})
+vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import GameTable from '@/tools/table/components/GameTable.vue'
 import { useContentStore } from '@/stores/content'
@@ -93,14 +83,11 @@ describe('Generic grid block', () => {
     const wrapper = mountGrid()
 
     const block = wrapper.find('[data-table-block][data-block-id="grid"]')
-    expect(block.exists()).toBe(true)
     expect(block.attributes('data-block-kind')).toBe('grid')
     expect(block.find('[data-table-block-title]').text()).toBe('Grid A.11')
 
     const scroll = block.find('[data-grid-scroll]')
-    expect(scroll.exists()).toBe(true)
-
-    const headerRows = block.findAll('thead tr[data-grid-header-row]')
+    const headerRows = scroll.findAll('thead tr[data-grid-header-row]')
     expect(headerRows).toHaveLength(2)
     expect(headerRows[0]!.find('[data-grid-header-label]').text()).toBe('')
 
@@ -216,7 +203,6 @@ describe('Generic grid block', () => {
       '',
       '',
     ])
-    expect(secondRowSlots[1]!.find('[data-grid-header-col]').exists()).toBe(true)
     expect(secondRowSlots[1]!.text()).toBe('Middle')
 
     // Body cells stay directly aligned with their header columns by column id.

@@ -19,67 +19,17 @@ import { useSystemStore } from '@/stores/system'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
-import type { IndexEntry, Module, Rule } from '@/types/domain'
-
-function makeModule(): Module {
-  return {
-    id: 'mod1',
-    system_id: 'sys1',
-    slug: 'mod1',
-    name: 'Module 1',
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': true,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeRule(): Rule {
-  return {
-    id: 'rule1',
-    module_id: 'mod1',
-    parent_id: null,
-    number: '1.1',
-    title: 'Rule 1.1',
-    content: 'Content',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeIndexEntry(): IndexEntry {
-  return {
-    id: 'idx1',
-    module_id: 'mod1',
-    parent_id: null,
-    term: 'Term',
-    definition: 'Definition',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import {
+  makeIndexEntry,
+  makeModule,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { Rule } from '@/types/domain'
 
 function mountRule() {
   return shallowMount(RuleDetailChildren, {
     props: {
-      rule: makeRule(),
+      rule: makeRule('rule1', { module_id: 'mod1', number: '1.1', title: 'Rule 1.1', content: 'Content' }),
       childrenMap: new Map<string | null, Rule[]>(),
       depth: 0,
     },
@@ -87,7 +37,7 @@ function mountRule() {
 }
 
 function mountIndex() {
-  return shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry() } })
+  return shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry('idx1', { module_id: 'mod1', term: 'Term', definition: 'Definition' }) } })
 }
 
 /**
@@ -114,7 +64,7 @@ describe('authoring controls consume capability reads', () => {
       created_at: '2024-01-01T00:00:00Z',
       updated_at: '2024-01-01T00:00:00Z',
     }
-    systemStore.modulesBySystem = { sys1: [makeModule()] }
+    systemStore.modulesBySystem = { sys1: [makeModule({ id: 'mod1', name: 'Module 1', permissions: { 'content.view_draft': true, 'content.view_released': true } })] }
   })
 
   afterEach(() => {

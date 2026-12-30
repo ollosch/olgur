@@ -5,48 +5,31 @@ import {
   type RuleReferenceLookup,
 } from '@/lib/ruleReferences'
 import { buildRuleTree } from '@/lib/ruleTree'
+import {
+  makeModule as sharedModule,
+  makeRule as sharedRule,
+} from './helpers/fakeContentSource'
 import type { Module, Rule } from '@/types/domain'
 
 function makeModule(id: string, slug = id, isCore = false): Module {
-  return {
+  return sharedModule({
     id,
-    system_id: 'sys1',
+    systemId: 'sys1',
     slug,
     name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+    isCore,
+    permissions: { 'content.view_draft': true },
+  })
 }
 
 function makeRule(moduleId: string, number: string, overrides: Partial<Rule> = {}): Rule {
-  return {
-    id: `${moduleId}-${number}`,
+  return sharedRule(`${moduleId}-${number}`, {
     module_id: moduleId,
     number,
     title: `Rule ${number}`,
     content: '',
-    sort_order: 0,
-    parent_id: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
     ...overrides,
-  }
+  })
 }
 
 interface LookupSeed {

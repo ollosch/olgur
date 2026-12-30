@@ -14,20 +14,7 @@ vi.mock('vue-sonner', () => ({
 
 import { useSimulatedJoin } from '@/composables/useSimulatedJoin'
 import { useMembershipStore } from '@/stores/membership'
-import type { Membership } from '@/types/domain'
-
-function makeMembership(systemId: string): Membership {
-  return {
-    id: `mem-${systemId}`,
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    proofreader: false,
-    config: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import { makeMembership } from '../../__tests__/helpers/fakeContentSource'
 
 function mountJoin(options: Parameters<typeof useSimulatedJoin>[0]) {
   let join!: ReturnType<typeof useSimulatedJoin>

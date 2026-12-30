@@ -23,20 +23,8 @@ vi.mock('@/composables/useApi', () => ({
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { useBrokenLinks } from '@/composables/useBrokenLinks'
-import type { BrokenReference, System } from '@/types/domain'
-
-function makeSystem(permissions: System['permissions']): System {
-  return {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System',
-    description: null,
-    config: null,
-    permissions,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+import { makeSystem } from '../../__tests__/helpers/fakeContentSource'
+import type { BrokenReference } from '@/types/domain'
 
 function makeBrokenReference(): BrokenReference {
   return {
@@ -57,10 +45,15 @@ describe('useBrokenLinks', () => {
   describe('run', () => {
     it('stores lint results on success', async () => {
       const systemStore = useSystemStore()
-      systemStore.currentSystem = makeSystem({
-        'system.manage': false,
-        'membership.manage': false,
-        'module.create': false,
+      systemStore.currentSystem = makeSystem('sys1', {
+        slug: 'sys1',
+        name: 'System',
+        config: null,
+        permissions: {
+          'system.manage': false,
+          'membership.manage': false,
+          'module.create': false,
+        },
       })
       systemStore.modulesBySystem['sys1'] = []
 
@@ -76,10 +69,15 @@ describe('useBrokenLinks', () => {
 
     it('clears results when the lint request fails', async () => {
       const systemStore = useSystemStore()
-      systemStore.currentSystem = makeSystem({
-        'system.manage': false,
-        'membership.manage': false,
-        'module.create': false,
+      systemStore.currentSystem = makeSystem('sys1', {
+        slug: 'sys1',
+        name: 'System',
+        config: null,
+        permissions: {
+          'system.manage': false,
+          'membership.manage': false,
+          'module.create': false,
+        },
       })
       systemStore.modulesBySystem['sys1'] = []
 

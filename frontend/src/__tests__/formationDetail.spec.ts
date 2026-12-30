@@ -81,8 +81,6 @@ describe('FormationDetail layout', () => {
     const edit = wrapper.find('[data-test="formation-detail-edit-toggle"]')
     const close = wrapper.find('[data-test="close-formation-detail"]')
 
-    expect(edit.exists()).toBe(true)
-    expect(close.exists()).toBe(true)
     expect(edit.element.parentElement).toBe(close.element.parentElement)
     expect(
       edit.element.compareDocumentPosition(close.element) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -148,7 +146,6 @@ describe('FormationDetail layout', () => {
     const compact = () => wrapper.find('[data-test="formation-artillery-compact"]')
     const control = () => wrapper.find('[data-test="formation-artillery-control"]')
 
-    expect(compact().exists()).toBe(true)
     expect(compact().find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
     expect(compact().find('[data-test="formation-artillery-total"]').text()).toBe('4')
     expect(control().exists()).toBe(false)
@@ -163,7 +160,6 @@ describe('FormationDetail layout', () => {
 
     await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
     expect(compact().exists()).toBe(false)
-    expect(control().exists()).toBe(true)
     expect(control().find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
 
     const stepper = control().find('[data-test="formation-artillery-stepper"]')

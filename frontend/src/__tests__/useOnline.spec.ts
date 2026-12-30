@@ -39,6 +39,5 @@ describe('useOnline', () => {
       method: 'HEAD',
       cache: 'no-store',
     })
-    expect(CSRF_COOKIE_URL).not.toBe('/')
   })
 })

@@ -94,10 +94,14 @@ describe('RegisterView', () => {
 
   it('renders name, email, password, and confirm-password inputs', () => {
     const wrapper = mountView()
-    expect(wrapper.find('input#name').exists()).toBe(true)
-    expect(wrapper.find('input#email').exists()).toBe(true)
-    expect(wrapper.find('input#password').exists()).toBe(true)
-    expect(wrapper.find('input#confirm-password').exists()).toBe(true)
+    expect(
+      wrapper.findAll('input').map((input) => [input.attributes('id'), input.attributes('type')]),
+    ).toEqual([
+      ['name', 'text'],
+      ['email', 'email'],
+      ['password', 'password'],
+      ['confirm-password', 'password'],
+    ])
   })
 
   it('calls auth.register with form values on submit', async () => {
