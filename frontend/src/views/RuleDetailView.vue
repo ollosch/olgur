@@ -117,7 +117,7 @@ const breadcrumbSegments = computed((): BreadcrumbSegment[] => {
 
 const showToc = computed(() => {
   if (!selectedRule.value) return false
-  return (contentStore.ruleDepths.get(selectedRule.value.id) ?? 0) < tocDepth.value
+  return (contentStore.ruleDepths.get(selectedRule.value.id) ?? 0) <= tocDepth.value
 })
 
 // ---------------------------------------------------------------------------

@@ -302,6 +302,7 @@ function mockSystemLoad(
     editor?: boolean
     tocDepth?: number
     slug?: string
+    nestedCoreRule?: boolean
   } = {},
 ) {
   const permissions: Partial<ModulePermissions> = {
@@ -325,7 +326,12 @@ function mockSystemLoad(
   })
   contentSource.seedDraftContent({
     moduleId: 'core',
-    rules: [makeRule('core-1', 'core', '1.1')],
+    rules: options.nestedCoreRule
+      ? [
+          { ...makeRule('core-root', 'core', '1'), sort_order: 0 },
+          { ...makeRule('core-1', 'core', '1.1'), parent_id: 'core-root', sort_order: 0 },
+        ]
+      : [makeRule('core-1', 'core', '1.1')],
   })
   if (options.failExpansionRules) {
     contentSource.failDraft('exp', 'rules')
@@ -398,8 +404,10 @@ function mockNestedIndexScopeSystemLoad(): void {
   contentSource.seedDraftContent({
     moduleId: 'inactive',
     rules: [
+      makeRule('inactive-root', 'inactive', 'X'),
       {
         ...makeRule('inactive-1', 'inactive', 'X.1'),
+        parent_id: 'inactive-root',
         title: 'Inactive Rule',
         content: 'Use {{A:Fire}} now.',
       },
@@ -619,7 +627,7 @@ describe('SystemView content loading', () => {
   })
 
   it('keeps an open Draft editor and unsaved input through disconnect and reconnect', async () => {
-    mockSystemLoad({ editor: true, tocDepth: 0 })
+    mockSystemLoad({ editor: true, tocDepth: 0, nestedCoreRule: true })
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
@@ -683,7 +691,7 @@ describe('SystemView content loading', () => {
   })
 
   it('reports a failed Draft save without closing the editor or claiming success', async () => {
-    mockSystemLoad({ editor: true, tocDepth: 0 })
+    mockSystemLoad({ editor: true, tocDepth: 0, nestedCoreRule: true })
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
     const ruleBefore = contentStore.rulesById.get('core-1')
@@ -803,7 +811,7 @@ describe('SystemView content loading', () => {
   })
 
   it('recovers a failed module load from Retry without clearing open editor input', async () => {
-    mockSystemLoad({ editor: true, tocDepth: 0 })
+    mockSystemLoad({ editor: true, tocDepth: 0, nestedCoreRule: true })
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
 
@@ -1100,7 +1108,14 @@ describe('SystemView content loading', () => {
         versionId: 'v-core',
         items:
           kind === 'rules'
-            ? [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }]
+            ? [
+                makeRule('core-root', 'core', '1'),
+                {
+                  ...makeRule('core-1', 'core', '1.1'),
+                  parent_id: 'core-root',
+                  title: 'Released Rule',
+                },
+              ]
             : [],
       })
     }
@@ -1108,7 +1123,10 @@ describe('SystemView content loading', () => {
       source: 'draft',
       kind: 'rules',
       moduleId: 'core',
-      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
+      items: [
+        makeRule('core-root', 'core', '1'),
+        { ...makeRule('core-1', 'core', '1.1'), parent_id: 'core-root', title: 'Draft Rule' },
+      ],
     })
     contentSource.seedSavedCopy({ source: 'draft', kind: 'index', moduleId: 'core', items: [] })
     contentSource.seedSavedCopy({
@@ -1133,7 +1151,10 @@ describe('SystemView content loading', () => {
     contentSource.seedManifest({ moduleId: 'core', versionId: 'v-core' })
     contentSource.seedDraftContent({
       moduleId: 'core',
-      rules: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
+      rules: [
+        makeRule('core-root', 'core', '1'),
+        { ...makeRule('core-1', 'core', '1.1'), parent_id: 'core-root', title: 'Draft Rule' },
+      ],
     })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
@@ -3689,7 +3710,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
   it('highlights a Rule revealed from the Show in tree button for two seconds', async () => {
     installViewportMatchMedia(900)
-    mockSystemLoad({ tocDepth: 0 })
+    mockSystemLoad({ tocDepth: 0, nestedCoreRule: true })
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia, '/systems/sys1/rule/core-1')
     const panelStore = useLeftPanelStore(pinia)

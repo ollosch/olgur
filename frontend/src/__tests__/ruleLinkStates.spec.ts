@@ -217,9 +217,15 @@ describe('rendered Rule link availability', () => {
       config: { ...makeSystem().config!, toc_depth: 0, global_rule_numbers: true },
     }
     await loadDraft('exp', [
+      rule('exp-root', 'exp', 'E', {
+        title: 'Root Chapter',
+        content: 'Root content',
+        sort_order: 0,
+      }),
       rule('exp-parent', 'exp', 'E.1', {
         title: 'Parent Rule',
         content: 'Parent content',
+        parent_id: 'exp-root',
         sort_order: 0,
       }),
       rule('exp-child', 'exp', 'E.1.1', {

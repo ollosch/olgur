@@ -159,7 +159,7 @@ test('SystemConfig::fromArray uses defaults for missing keys', function (): void
     $config = SystemConfig::fromArray([]);
 
     expect($config->globalRuleNumbers)->toBeFalse()
-        ->and($config->tocDepth)->toBe(1)
+        ->and($config->tocDepth)->toBe(0)
         ->and($config->coverImage)->toBeNull()
         ->and($config->proofreadThreshold)->toBe(3)
         ->and($config->collapseExamples)->toBeFalse()

@@ -52,7 +52,7 @@ final readonly class SystemConfig implements Castable
     {
         return new self(
             globalRuleNumbers: (bool) ($data['global_rule_numbers'] ?? false),
-            tocDepth: is_int($data['toc_depth'] ?? null) ? $data['toc_depth'] : 1,
+            tocDepth: is_int($data['toc_depth'] ?? null) ? $data['toc_depth'] : 0,
             coverImage: is_string($data['cover_image'] ?? null) ? $data['cover_image'] : null,
             proofreadThreshold: is_int($data['proofread_threshold'] ?? null) ? $data['proofread_threshold'] : 3,
             collapseExamples: (bool) ($data['collapse_examples'] ?? false),

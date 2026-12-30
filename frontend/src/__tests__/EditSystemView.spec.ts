@@ -201,6 +201,38 @@ describe('EditSystemView', () => {
     expect(router.currentRoute.value.name).toBe('system-details')
   })
 
+  it('defaults toc_depth to 0 when config is missing', async () => {
+    mockEditApi(makeSystem({ config: null }))
+    mockPut.mockResolvedValue({ ok: true, data: { data: makeSystem() } })
+
+    const { wrapper } = await mountView()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockPut).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({
+        config: expect.objectContaining({ toc_depth: 0 }),
+      }),
+    )
+  })
+
+  it('submits toc_depth 0 for an existing system', async () => {
+    mockEditApi(makeSystem({ config: { ...fullConfig, toc_depth: 0 } }))
+    mockPut.mockResolvedValue({ ok: true, data: { data: makeSystem() } })
+
+    const { wrapper } = await mountView()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockPut).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({
+        config: expect.objectContaining({ toc_depth: 0 }),
+      }),
+    )
+  })
+
   it('maps server validation errors into the form', async () => {
     mockEditApi(makeSystem())
     mockPut.mockResolvedValue({

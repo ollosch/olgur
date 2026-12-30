@@ -30,6 +30,16 @@ final readonly class GameImportManifestLoader
 
         $globalRuleNumbers = (bool) ($manifest['global_rule_numbers'] ?? false);
 
+        $tocDepth = 0;
+
+        if (array_key_exists('toc_depth', $manifest)) {
+            $rawTocDepth = $manifest['toc_depth'];
+
+            throw_if(! is_int($rawTocDepth) || $rawTocDepth < 0, DomainException::class, 'Invalid toc_depth in index.json: expected a non-negative integer.');
+
+            $tocDepth = $rawTocDepth;
+        }
+
         // Determine system slug: index.json slug → fallback to directory basename
         $systemSlug = is_string($manifest['slug'] ?? null) && $manifest['slug'] !== ''
             ? $manifest['slug']
@@ -106,6 +116,7 @@ final readonly class GameImportManifestLoader
             systemSlug: $systemSlug,
             systemName: $systemName,
             globalRuleNumbers: $globalRuleNumbers,
+            tocDepth: $tocDepth,
             modules: $modules,
             synthesizeCore: $synthesizeCore,
             manifestCoreSlug: $manifestCoreSlug,

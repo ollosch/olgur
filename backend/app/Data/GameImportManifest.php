@@ -14,6 +14,7 @@ final readonly class GameImportManifest
         public string $systemSlug,
         public string $systemName,
         public bool $globalRuleNumbers,
+        public int $tocDepth,
         public array $modules,
         public bool $synthesizeCore,
         public ?string $manifestCoreSlug,

@@ -66,6 +66,30 @@ describe('CreateSystemDialog', () => {
     expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
 
+  it('defaults toc_depth to 0 and accepts 0', async () => {
+    const systemStore = useSystemStore()
+    const createSystem = vi
+      .spyOn(systemStore, 'createSystem')
+      .mockResolvedValue({ ok: true, data: makeSystem() })
+
+    const wrapper = mountDialog()
+    const tocDepth = wrapper.find('#sys-toc-depth')
+
+    expect((tocDepth.element as HTMLInputElement).value).toBe('0')
+    expect(tocDepth.attributes('min')).toBe('0')
+
+    await wrapper.find('#sys-name').setValue('My System')
+    await tocDepth.setValue('0')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(createSystem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ toc_depth: 0 }),
+      }),
+    )
+  })
+
   it('keeps the dialog open and feeds field errors back when the create is rejected', async () => {
     const systemStore = useSystemStore()
     vi.spyOn(systemStore, 'createSystem').mockResolvedValue({

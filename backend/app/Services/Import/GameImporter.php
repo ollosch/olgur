@@ -51,18 +51,33 @@ final readonly class GameImporter
                     ->lockForUpdate()
                     ->first();
 
+                $isNewSystem = false;
+
                 if ($system === null) {
                     $system = System::query()->create([
                         'slug' => $manifest->systemSlug,
                         'name' => $manifest->systemName,
-                        'config' => SystemConfig::fromArray(['global_rule_numbers' => $manifest->globalRuleNumbers]),
+                        'config' => SystemConfig::fromArray([
+                            'global_rule_numbers' => $manifest->globalRuleNumbers,
+                            'toc_depth' => $manifest->tocDepth,
+                        ]),
                     ]);
+                    $isNewSystem = true;
                 }
 
                 // Serialize every Rule-number writer for this System before
                 // validating or writing content. Concurrent imports, releases,
                 // and draft Rule writes share this row lock.
                 $system = $this->ruleNumberIntegrity->lockSystem($system);
+
+                if (! $isNewSystem) {
+                    $config = $system->config instanceof SystemConfig
+                        ? $system->config->toArray()
+                        : SystemConfig::fromArray([])->toArray();
+                    $config['toc_depth'] = $manifest->tocDepth;
+                    $system->config = SystemConfig::fromArray($config);
+                    $system->save();
+                }
 
                 $usesGlobalRuleNumbers = $system->config instanceof SystemConfig
                     && $system->config->globalRuleNumbers;

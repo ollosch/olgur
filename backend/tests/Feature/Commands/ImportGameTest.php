@@ -18,6 +18,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\Import\GameImporter;
+use App\Services\Import\GameImportManifestLoader;
 use App\Services\Import\ImportReporter;
 use App\Services\TableSourceCompiler;
 
@@ -223,6 +224,62 @@ $portableSop = [
 // Tests
 // ---------------------------------------------------------------------------
 
+test('manifest loader defaults toc_depth to 0 when omitted', function (): void {
+    $dir = makeGameDir([
+        'name' => 'Default Toc Depth',
+        'slug' => 'default-toc-depth',
+        'modules' => [],
+    ]);
+
+    $manifest = resolve(GameImportManifestLoader::class)->load($dir);
+
+    expect($manifest->tocDepth)->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('manifest loader reads toc_depth from index.json', function (int $tocDepth): void {
+    $dir = makeGameDir([
+        'name' => 'Explicit Toc Depth',
+        'slug' => 'explicit-toc-depth',
+        'toc_depth' => $tocDepth,
+        'modules' => [],
+    ]);
+
+    $manifest = resolve(GameImportManifestLoader::class)->load($dir);
+
+    expect($manifest->tocDepth)->toBe($tocDepth);
+
+    removeGameDir($dir);
+})->with([
+    'zero' => 0,
+    'one' => 1,
+]);
+
+test('manifest loader rejects invalid toc_depth values', function (mixed $tocDepth): void {
+    $dir = makeGameDir([
+        'name' => 'Invalid Toc Depth',
+        'slug' => 'invalid-toc-depth',
+        'toc_depth' => $tocDepth,
+        'modules' => [],
+    ]);
+
+    try {
+        resolve(GameImportManifestLoader::class)->load($dir);
+        $this->fail('Expected an invalid toc_depth to throw DomainException.');
+    } catch (DomainException $domainException) {
+        expect($domainException->getMessage())->toContain('toc_depth');
+    } finally {
+        removeGameDir($dir);
+    }
+})->with([
+    'negative' => -1,
+    'string' => '1',
+    'float' => 1.5,
+    'boolean' => true,
+    'null' => null,
+]);
+
 test('happy path: creates system, modules, rules and index from index.json', function () use ($simpleGameRules, $simpleGameIndex): void {
     $dir = makeGameDir(
         [
@@ -378,6 +435,119 @@ test('non-existent directory exits with failure', function (): void {
     artisan('import:game', ['path' => '/tmp/does-not-exist-olgur-test'])
         ->assertFailed()
         ->expectsOutputToContain('Directory not found');
+});
+
+test('import writes manifest toc_depth into system config on create', function () use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Import Toc Depth',
+            'slug' => 'import-toc-depth',
+            'global_rule_numbers' => true,
+            'toc_depth' => 1,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'import-toc-depth')->firstOrFail();
+
+    expect($system->config?->tocDepth)->toBe(1)
+        ->and($system->config?->globalRuleNumbers)->toBeTrue()
+        ->and($system->config?->proofreadThreshold)->toBe(3);
+
+    removeGameDir($dir);
+});
+
+test('import updates existing system toc_depth while preserving unrelated system config and immutable global_rule_numbers', function () use ($simpleGameRules): void {
+    System::factory()->create([
+        'slug' => 'toc-update',
+        'name' => 'Existing System',
+        'config' => [
+            'global_rule_numbers' => false,
+            'toc_depth' => 3,
+            'proofread_threshold' => 7,
+            'cover_image' => 'https://example.com/existing.png',
+            'collapse_examples' => true,
+            'show_images' => false,
+        ],
+    ]);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Updated System',
+            'slug' => 'toc-update',
+            'global_rule_numbers' => true,
+            'toc_depth' => 1,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'toc-update')->firstOrFail();
+
+    expect($system->config?->toArray())->toBe([
+        'global_rule_numbers' => false,
+        'toc_depth' => 1,
+        'cover_image' => 'https://example.com/existing.png',
+        'proofread_threshold' => 7,
+        'collapse_examples' => true,
+        'show_images' => false,
+    ]);
+
+    removeGameDir($dir);
+});
+
+test('import updates existing system with null config using typed defaults', function () use ($simpleGameRules): void {
+    System::factory()->create([
+        'slug' => 'null-config-update',
+        'name' => 'Existing System',
+        'config' => null,
+    ]);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Updated System',
+            'slug' => 'null-config-update',
+            'global_rule_numbers' => true,
+            'toc_depth' => 1,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'null-config-update')->firstOrFail();
+
+    expect($system->config?->toArray())->toBe([
+        'global_rule_numbers' => false,
+        'toc_depth' => 1,
+        'cover_image' => null,
+        'proofread_threshold' => 3,
+        'collapse_examples' => false,
+        'show_images' => true,
+    ]);
+
+    removeGameDir($dir);
 });
 
 test('system config is not overwritten on second import', function () use ($simpleGameRules): void {

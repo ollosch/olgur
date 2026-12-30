@@ -555,7 +555,7 @@ test('store rejects invalid system config values', function (string $key, mixed 
         ->assertJsonValidationErrors(['config.'.$key]);
 })->with([
     'toc_depth is not an integer' => ['toc_depth', 'deep'],
-    'toc_depth is below minimum' => ['toc_depth', 0],
+    'toc_depth is below minimum' => ['toc_depth', -1],
     'proofread_threshold is not an integer' => ['proofread_threshold', 'many'],
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
@@ -568,6 +568,27 @@ test('store rejects invalid system config values', function (string $key, mixed 
     'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
     'show_images is not a boolean' => ['show_images', 'no'],
 ]);
+
+test('store accepts toc_depth 0 and defaults omitted toc_depth to 0', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    actingAs($user);
+
+    postJson('/api/systems', [
+        'slug' => 'zero-toc',
+        'name' => 'Zero Toc',
+        'description' => '',
+        'config' => ['toc_depth' => 0],
+    ])->assertCreated()
+        ->assertJsonPath('data.config.toc_depth', 0);
+
+    postJson('/api/systems', [
+        'slug' => 'omitted-toc',
+        'name' => 'Omitted Toc',
+        'description' => '',
+        'config' => [],
+    ])->assertCreated()
+        ->assertJsonPath('data.config.toc_depth', 0);
+});
 
 test('store rejects unknown system config keys', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -614,7 +635,7 @@ test('update validates every typed system config key', function (string $key, mi
         ->assertJsonValidationErrors(['config.'.$key]);
 })->with([
     'toc_depth is not an integer' => ['toc_depth', 'deep'],
-    'toc_depth is below minimum' => ['toc_depth', 0],
+    'toc_depth is below minimum' => ['toc_depth', -1],
     'proofread_threshold is not an integer' => ['proofread_threshold', 'many'],
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
@@ -627,6 +648,21 @@ test('update validates every typed system config key', function (string $key, mi
     'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
     'show_images is not a boolean' => ['show_images', 'no'],
 ]);
+
+test('update accepts toc_depth 0', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id, [
+        'slug' => $system->slug,
+        'name' => $system->name,
+        'description' => $system->description,
+        'config' => ['toc_depth' => 0],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.toc_depth', 0);
+});
 
 test('update rejects unknown system config keys', function (): void {
     $system = System::factory()->create();
@@ -724,7 +760,7 @@ test('update preserves stored global_rule_numbers and fills typed defaults for o
         'config' => ['cover_image' => null],
     ])->assertSuccessful()
         ->assertJsonPath('data.config.global_rule_numbers', true)
-        ->assertJsonPath('data.config.toc_depth', 1)
+        ->assertJsonPath('data.config.toc_depth', 0)
         ->assertJsonPath('data.config.proofread_threshold', 3)
         ->assertJsonPath('data.config.cover_image', null)
         ->assertJsonPath('data.config.collapse_examples', false)

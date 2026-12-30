@@ -34,7 +34,7 @@ const config = computed<SystemConfig>(
   () =>
     system.value?.config ?? {
       global_rule_numbers: false,
-      toc_depth: 1,
+      toc_depth: 0,
       proofread_threshold: 3,
       cover_image: null,
       collapse_examples: false,

@@ -67,11 +67,12 @@ watch(
           slug: '',
           description: '',
           global_rule_numbers: false,
-          toc_depth: 1,
+          toc_depth: 0,
         },
       })
     }
   },
+  { immediate: true },
 )
 
 const onSubmit = handleSubmit(async (values) => {
@@ -157,8 +158,8 @@ function formError(key: string): string | undefined {
             id="sys-toc-depth"
             v-model.number="tocDepth"
             type="number"
-            min="1"
-            placeholder="1"
+            min="0"
+            placeholder="0"
           />
           <p v-if="formError('config.toc_depth')" class="text-destructive text-xs">
             {{ formError('config.toc_depth') }}

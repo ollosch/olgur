@@ -651,6 +651,19 @@ describe('signed-out and offline reader', () => {
   })
 
   it('resolves and opens a cross-Module Rule link in a cached inactive Module', async () => {
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [
+        makeRule('core-root', 'core', '1', 'Shared Core Chapter'),
+        {
+          ...makeRule('core-1', 'core', '1.1', 'Shared Core Rule', 'Read the expansion at {{L:inactive:X.1}}.'),
+          parent_id: 'core-root',
+        },
+      ],
+    })
     const { wrapper, router } = await mountSystem({
       path: '/systems/sys1/rule/core-1',
       signedIn: false,
