@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 (Basic Table JSON import and validation), 02 (Basic Table Modifier totals and controls)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A local To Hit Table JSON file is authored from the authoritative Chapter C PDF and passes Basic Table schema validation and ASL import.
-- [ ] The Table includes the C3 base TH#/range grids, C4/C5/C6 modifier content, notes, and rule citations; grid cells remain passive reference content.
-- [ ] Standalone printed signed-integer modifiers become literal additive Modifiers under declared buckets; multi-valued printed rows such as TH Case A become manual-value additive Modifiers with their printed options retained as guidance.
-- [ ] Third-party interactive declarations such as context lookups, pickers, choices, or per-unit logic are not added; unsupported printed interactions are dumbed down to literal, manual, or passive rows.
-- [ ] The To Hit Table appears in the Table picker and search alongside other active Tables and opens through the generic Table surface.
-- [ ] The Table makes no assumptions about gun, ammo, range, target, exceptions, or final probability and computes no base or modified TH#, probability, aspect weighting, colour requirement, condition, exclusion, or exception.
-- [ ] Automated picker/search and rendering tests cover To Hit Table availability and Basic Table modifier presentation.
+- [x] A local To Hit Table JSON file is authored from the authoritative Chapter C PDF and passes Basic Table schema validation and ASL import.
+- [x] The Table includes the C3 base TH#/range grids, C4/C5/C6 modifier content, notes, and rule citations; grid cells remain passive reference content.
+- [x] Standalone printed signed-integer modifiers become literal additive Modifiers under declared buckets; multi-valued printed rows such as TH Case A become manual-value additive Modifiers with their printed options retained as guidance.
+- [x] Third-party interactive declarations such as context lookups, pickers, choices, or per-unit logic are not added; unsupported printed interactions are dumbed down to literal, manual, or passive rows.
+- [x] The To Hit Table appears in the Table picker and search alongside other active Tables and opens through the generic Table surface.
+- [x] The Table makes no assumptions about gun, ammo, range, target, exceptions, or final probability and computes no base or modified TH#, probability, aspect weighting, colour requirement, condition, exclusion, or exception.
+- [x] Automated picker/search and rendering tests cover To Hit Table availability and Basic Table modifier presentation.
