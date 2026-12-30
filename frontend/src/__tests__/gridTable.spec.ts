@@ -332,14 +332,26 @@ describe('Generic grid block', () => {
     expect(rowTwoColB.classes()).not.toContain('bg-muted/60')
     expect(headerColB.classes()).not.toContain('bg-muted/60')
 
-    // Hovering a column header highlights that column's body cells.
-    const columnBHeader = wrapper.find('[data-grid-header-col][data-grid-col="col-b"]')
-    await columnBHeader.trigger('mouseenter')
+    // Hovering a column header cell highlights that column's body cells and
+    // keeps the highlight when the pointer moves onto the inner button.
+    const columnBHeaderButton = wrapper.find('[data-grid-header-col][data-grid-col="col-b"]')
+    await headerColB.trigger('mouseenter')
     expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
     expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
     expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
 
+    await columnBHeaderButton.trigger('mouseleave')
+    expect(headerColB.classes()).toContain('bg-muted/60')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
+
+    // Leaving the header cell clears the hovered column.
+    await headerColB.trigger('mouseleave')
+    expect(headerColB.classes()).not.toContain('bg-muted/60')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+
     // Leaving the whole grid clears hover.
+    await headerColB.trigger('mouseenter')
     await wrapper.find('[data-grid-scroll]').trigger('mouseleave')
     expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
     expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')

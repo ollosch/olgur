@@ -293,8 +293,6 @@ function headerHighlightClass(slot: HeaderSlot): string {
                     activeColumnId === slot.columnId ? 'bg-primary/10 text-primary' : '',
                   ]"
                   @click="toggleColumn(slot.columnId)"
-                  @mouseenter="hoverColumn(slot.columnId)"
-                  @mouseleave="leaveColumn(slot.columnId)"
                 >
                   <RuleContent
                     data-grid-header-value
@@ -420,28 +418,12 @@ function headerHighlightClass(slot: HeaderSlot): string {
 </template>
 
 <style scoped>
-.grid-sticky-header-cell {
-  background-color: var(--card);
-}
-
-.grid-sticky-header-cell[data-grid-col-selected='true'] {
-  background-image: linear-gradient(
-    color-mix(in oklab, var(--primary) 10%, transparent),
-    color-mix(in oklab, var(--primary) 10%, transparent)
-  );
-}
-
-.grid-sticky-header-cell[data-grid-col-hovered='true']:not([data-grid-col-selected='true']) {
-  background-image: linear-gradient(
-    color-mix(in oklab, var(--muted) 60%, transparent),
-    color-mix(in oklab, var(--muted) 60%, transparent)
-  );
-}
-
+.grid-sticky-header-cell,
 .grid-sticky-row-cell {
   background-color: var(--card);
 }
 
+.grid-sticky-header-cell[data-grid-col-selected='true'],
 .grid-sticky-row-cell[data-grid-row-selected='true'] {
   background-image: linear-gradient(
     color-mix(in oklab, var(--primary) 10%, transparent),
@@ -449,6 +431,7 @@ function headerHighlightClass(slot: HeaderSlot): string {
   );
 }
 
+.grid-sticky-header-cell[data-grid-col-hovered='true']:not([data-grid-col-selected='true']),
 .grid-sticky-row-cell[data-grid-row-hovered='true']:not([data-grid-row-selected='true']) {
   background-image: linear-gradient(
     color-mix(in oklab, var(--muted) 60%, transparent),

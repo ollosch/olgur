@@ -241,7 +241,8 @@ watch(ruleId, () => {
             <button
               v-if="!seg.isCurrent && seg.rule"
               type="button"
-              class="rule-breadcrumb-link -mx-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-primary cursor-pointer"
+              data-test="rule-breadcrumb-link"
+              class="-mx-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-primary cursor-pointer"
               @click="selectRule(seg.rule)"
             >
               {{ seg.label.split('.').pop() }}
@@ -249,9 +250,10 @@ watch(ruleId, () => {
             <span
               v-else
               :aria-current="seg.isCurrent ? 'page' : undefined"
+              :data-test="seg.isCurrent ? 'rule-breadcrumb-current' : undefined"
               :class="
                 seg.isCurrent
-                  ? 'rule-breadcrumb-current px-1 py-0.5 text-muted-foreground/40'
+                  ? 'px-1 py-0.5 text-muted-foreground/40'
                   : 'text-muted-foreground/40'
               "
             >

@@ -259,7 +259,7 @@ describe('RuleDetailView history navigation', () => {
     expect(nav.exists()).toBe(true)
     expect(nav.classes()).toContain('text-sm')
 
-    const links = nav.findAll('button.rule-breadcrumb-link')
+    const links = nav.findAll('[data-test="rule-breadcrumb-link"]')
     expect(links).toHaveLength(2)
     for (const link of links) {
       expect(link.classes()).toContain('hover:bg-accent')
@@ -267,7 +267,7 @@ describe('RuleDetailView history navigation', () => {
       expect(link.classes()).toContain('py-1')
     }
 
-    const current = nav.find('.rule-breadcrumb-current')
+    const current = nav.find('[data-test="rule-breadcrumb-current"]')
     expect(current.element.tagName).toBe('SPAN')
     expect(current.attributes('aria-current')).toBe('page')
     expect(nav.findAll('button')).toHaveLength(2)
