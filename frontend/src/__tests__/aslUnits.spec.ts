@@ -320,6 +320,7 @@ describe('ASL unit parsing and normalized schema', () => {
     })
     expect(unit.features.portageCost).toBe(5)
     expect(stripHtml("<span style='text-decoration:overline'>50*</span>")).toBe('50*')
+    expect(stripHtml('Line one\nLine two')).toBe('Line one\nLine two')
     expectNormalizedShape(datum.content as Record<string, unknown>)
   })
 
@@ -1612,16 +1613,13 @@ describe('Reference helpers and detail groups', () => {
     expect(exceptionsForDetailField(unit, 'missing')).toEqual([])
   })
 
-  it('prepares safe rule-content markup for superscripts, line breaks, bold/italic, and raw HTML', () => {
+  it('passes canonical newline and underscore prose through while converting superscripts', () => {
     const prepared = prepareAslRuleContent(
-      'Line one<br>Line two<sup>F</sup> <b>bold</b> <i>ital</i> {{L:H.2.0.14}} <script>alert(1)</script>',
+      'Line one\nLine two _italic_ __bold__ <sup>F</sup> {{L:H.2.0.14}} <script>alert(1)</script>',
     )
-    expect(prepared).toContain('Line one\nLine two')
-    expect(prepared).toContain('^F^')
-    expect(prepared).toContain('**bold**')
-    expect(prepared).toContain('*ital*')
-    expect(prepared).toContain('{{L:H.2.0.14}}')
-    expect(prepared).toContain('<script>alert(1)</script>')
+    expect(prepared).toBe(
+      'Line one\nLine two _italic_ __bold__ ^F^ {{L:H.2.0.14}} <script>alert(1)</script>',
+    )
   })
 })
 

@@ -352,6 +352,16 @@ describe('renderContent extended Markdown', () => {
     expect(html).toContain('<em>italic</em>')
   })
 
+  it('renders canonical Markdown newlines as line breaks', () => {
+    const inline = renderContent('Fast\n__medium__ tank.')
+    expect(inline).toContain('<br>')
+    expect(inline).toContain('<strong>medium</strong>')
+
+    const block = renderContent('Line one\nLine two\n\nNext paragraph.', { block: true })
+    expect(block).toContain('<br>')
+    expect(block).toContain('<p>Line one<br>\nLine two</p>')
+  })
+
   it('renders caret superscript, including escaped spaces', () => {
     expect(renderContent('^1^')).toContain('<sup>1</sup>')
     expect(renderContent('^3\\ 4^')).toContain('<sup>3 4</sup>')
@@ -430,6 +440,10 @@ describe('plainRuleContentText tokens', () => {
     expect(plainRuleContentText('[example]See [u]this[/u] and [o]over[/o][/example]')).toBe(
       'See this and over',
     )
+  })
+
+  it('collapses canonical newlines into plain display spacing', () => {
+    expect(plainRuleContentText('First line\nSecond line')).toBe('First line Second line')
   })
 })
 

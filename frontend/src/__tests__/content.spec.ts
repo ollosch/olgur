@@ -141,16 +141,14 @@ describe('useContentStore', () => {
   // ── Rule content line breaks ────────────────────────────────────────────────
 
   describe('Rule content line breaks', () => {
-    it('keeps canonical newlines and legacy <br> literal when loading Rules', async () => {
+    it('loads canonical Markdown newlines literally when loading Rules', async () => {
       await seedModules([{ id: 'mod1', permissions: { 'content.view_draft': true } }])
       const contentStore = useContentStore()
       await loadRules(contentStore, 'mod1', [
         makeRule('r1', { module_id: 'mod1', content: 'line1\nline2' }),
-        makeRule('r2', { module_id: 'mod1', content: 'line1<br>line2' }),
       ])
 
       expect(contentStore.rulesById.get('r1')?.content).toBe('line1\nline2')
-      expect(contentStore.rulesById.get('r2')?.content).toBe('line1<br>line2')
     })
   })
 

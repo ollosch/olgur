@@ -93,7 +93,7 @@ const fixtures: GameDatum[] = [
           ]
         }),
       ],
-      note: 'Fast<br><b>medium</b> tank. See {{L:H.2.0.14}}.',
+      note: 'Fast\n__medium__ tank. See {{L:H.2.0.14}}.',
       rf_notes: 'See {{A:RF}}.',
       note_refs: [
         makeNoteRef({
@@ -672,6 +672,7 @@ describe('Tank Tool Reference tab', () => {
       'core',
     )
     expect(noteSection.findAll('br')).toHaveLength(1)
+    expect(noteSection.find('strong').text()).toBe('medium')
     expect(noteSection.text()).toContain('Fast')
     expect(noteSection.text()).toContain('medium')
     expect(noteSection.find('a[data-rule-number="H.2.0.14"]').attributes('data-rule-state')).toBe(

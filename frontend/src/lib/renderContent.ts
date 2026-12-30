@@ -118,7 +118,6 @@ export function plainRuleContentText(content: string): string {
     .replace(/\{\{L:[^}]*\}\}?/g, ' ')
     .replace(/\[\/?color(?::[a-zA-Z]+)?\]/gi, '')
     .replace(/\[\/?(?:u|o|example)\]/gi, '')
-    .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]*>/g, '')
     .replace(/\{\{[A-Z]:[^}]*\}\}/g, ' ')
     .replace(/\s+/g, ' ')

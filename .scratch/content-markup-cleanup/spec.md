@@ -1,6 +1,6 @@
 # Content Markup Cleanup
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Cleanup audit grilling session (Q12/Q13/Q15/Q17), followed by content-markup-cleanup grilling (Q1–Q5).

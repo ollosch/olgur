@@ -98,30 +98,26 @@ export function stripHtml(value: unknown): string {
   const raw = asString(value)
   if (raw === '') return ''
   return stripDaggerGlyphs(
-    decodeHtmlEntities(
-      raw
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]*>/g, ''),
-    ),
+    decodeHtmlEntities(raw.replace(/<[^>]*>/g, '')),
   ).trim()
 }
 
 /**
- * Convert trusted-shape legacy tags in unit prose into Markdown understood by
- * the safe RuleContent renderer. Unknown/raw HTML is deliberately left alone so
- * the renderer escapes it literally.
+ * Convert trusted-shape `<sup>` tags in unit prose into Markdown caret
+ * superscripts understood by the safe RuleContent renderer. Canonical Markdown
+ * prose passes through unchanged; unknown/raw HTML is deliberately left alone
+ * so the renderer escapes it literally.
  */
 export function prepareAslRuleContent(value: unknown): string {
   const raw = stripDaggerGlyphs(asString(value))
   if (raw === '') return ''
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<sup\b[^>]*>([\s\S]*?)<\/sup>/gi, (_match, inner: string): string => {
+  return raw.replace(
+    /<sup\b[^>]*>([\s\S]*?)<\/sup>/gi,
+    (_match, inner: string): string => {
       const text = stripHtml(inner).replace(/ /g, '\\ ')
       return text === '' ? '' : `^${text}^`
-    })
-    .replace(/<b\b[^>]*>([\s\S]*?)<\/b>/gi, '**$1**')
-    .replace(/<i\b[^>]*>([\s\S]*?)<\/i>/gi, '*$1*')
+    },
+  )
 }
 
 function mapDatePoint(point: NormalizedDatePoint | null): AslDatePoint | null {
