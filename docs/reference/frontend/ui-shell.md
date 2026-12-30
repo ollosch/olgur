@@ -116,7 +116,7 @@ Renderer: `frontend/src/lib/renderContent.ts` is the low-level Markdown/token pr
 
 The seam pairs every Rule link's resolver state — read through `contentStore.ruleReferenceState` — with the content's owning Module id, and returns sanitized HTML together with that Module id as the `data-rule-context` the delegation layer reads. `RuleContent` binds both on its root element, so callers do not pair a resolver with a different Module or supply only half of the pair; delegation callers do not read the attribute themselves. Omitting the Module still renders plain Markdown for labels and titles; a Rule link in unowned content resolves without a Module context instead of defaulting to `active`.
 
-Text is strict Markdown (`markdown-it` with `html: false`). Raw HTML tags are escaped and shown as literal text; markdown-it validates link schemes, and the result is still sanitized by DOMPurify as defence-in-depth. `renderContent` defaults to inline mode (titles, labels); pass `{ block: true }` for rule content, index definitions/notes, and other block text. The rule content renderer reads the current System config: `collapse_examples` wraps `<ex>`/`[ex]` examples in a `<details>`/`<summary>` disclosure collapsed by default, and `show_images: false` omits `{{I:…}}` rule images. Both default to the existing expanded/shown behavior when absent (`collapse_examples: false`, `show_images: true`).
+Text is strict Markdown (`markdown-it` with `html: false`). Raw HTML tags are escaped and shown as literal text; markdown-it validates link schemes, and the result is still sanitized by DOMPurify as defence-in-depth. `renderContent` defaults to inline mode (titles, labels); pass `{ block: true }` for rule content, index definitions/notes, and other block text. The rule content renderer reads the current System config: `collapse_examples` wraps `[example]…[/example]` examples in a `<details>`/`<summary>` disclosure collapsed by default, and `show_images: false` omits `{{I:…}}` rule images. Both default to the existing expanded/shown behavior when absent (`collapse_examples: false`, `show_images: true`).
 
 **External Markdown links and images (closed owner decision).** Authored Markdown may link to and embed arbitrary external URLs, and this is accepted as-is with no action: do not restrict hosts, proxy images, add or change `rel`/`target`/link attributes, or change renderer code. This is recorded policy; future agents must not re-open it, and the security review's `markdown-external-media` card is closed by this owner decision (do not open a hardening ticket). `{{I:…}}` remains an in-app Rule image token that derives its generic `/api/images/{system}/{module}/rules/{filename}` URL from the owning System/Module context; it is not an external Markdown image.
 
@@ -130,7 +130,7 @@ Supported inline content tokens:
 - `{{L:core:3.4}}` -> rule link to rule `3.4` in the core module; its default display text uses the core module's actual slug (for example `bcs:3.4`)
 - `{{A:TERM}}` -> acronym popup term
 - `{{I:image-key}}` -> rule image via the generic media endpoint `/api/images/{system}/{module}/rules/{filename}`, derived from the owning System/Module context
-- `<ex>...</ex>` -> example block markup
+- `[example]...[/example]` -> example block markup
 - `[color:red]...</color]` -> whitelisted color span (invalid names stay plain text)
 
 Block directives use fenced `::: ...` containers and must be rendered in block mode:

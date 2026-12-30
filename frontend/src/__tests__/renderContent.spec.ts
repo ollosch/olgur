@@ -182,21 +182,23 @@ describe('renderContent', () => {
     })
   })
 
-  // ── Example blocks <ex>...</ex> ─────────────────────────────────────────────
+  // ── Example blocks [example]...[/example] ─────────────────────────────────
 
-  describe('example blocks <ex>...</ex>', () => {
-    it('wraps inner content in a span prefixed with EX:', () => {
-      const html = renderContent('<ex>Roll 2d6</ex>')
-      expect(html).toMatch(/<span[^>]*>EX: Roll 2d6<\/span>/)
+  describe('example blocks [example]...[/example]', () => {
+    it('renders an example block with the EX: label', () => {
+      const html = renderContent('[example]Roll 2d6[/example]')
+      expect(html).toContain('class="example-block"')
+      expect(html).toContain('EX:')
+      expect(html).toContain('Roll 2d6')
     })
 
     it('collapses examples behind a disclosure when collapseExamples is true', () => {
-      const inline = renderContent('<ex>Roll 2d6</ex>', { collapseExamples: true })
+      const inline = renderContent('[example]Roll 2d6[/example]', { collapseExamples: true })
       expect(inline).toContain('<details')
       expect(inline).toMatch(/<summary[^>]*>EX:<\/summary>/)
       expect(inline).toContain('Roll 2d6')
 
-      const block = renderContent('[ex]See [u]this[/u].[/ex]', {
+      const block = renderContent('[example]See [u]this[/u].[/example]', {
         block: true,
         collapseExamples: true,
       })
@@ -300,7 +302,7 @@ describe('renderContent security and markdown', () => {
   })
 
   it('escapes payloads nested inside example blocks', () => {
-    const html = renderContent('<ex><img src="x" onerror="alert(1)"></ex>')
+    const html = renderContent('[example]<img src="x" onerror="alert(1)">[/example]')
     expect(html).toContain('EX:')
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;img')
@@ -365,21 +367,29 @@ describe('renderContent extended Markdown', () => {
     expect(html).toContain('75')
   })
 
-  it('renders [ex] as a block example with nested tokens', () => {
-    const html = renderContent('[ex]See [u]this[/u] and __that__.[/ex]', { block: true })
+  it('renders [example] as a block example with nested tokens', () => {
+    const html = renderContent('[example]See [u]this[/u] and __that__.[/example]', { block: true })
     expect(html).toContain('EX:')
     expect(html).toContain('<u>this</u>')
     expect(html).toContain('<strong>that</strong>')
   })
 
-  it('renders block Markdown inside [ex]', () => {
-    const html = renderContent('[ex]\n- one\n- two\n[/ex]', { block: true })
+  it('renders block Markdown inside [example]', () => {
+    const html = renderContent('[example]\n- one\n- two\n[/example]', { block: true })
     expect(html).toContain('<ul>')
     expect(html).toContain('<li>one</li>')
   })
 
-  it('dedents [ex] inside a list item', () => {
-    const content = '- item\n\n  [ex]\n  example block\n  [/ex]'
+  it('renders nested tables inside [example]', () => {
+    const html = renderContent('[example]\n| a | b |\n| --- | --- |\n| 1 | 2 |\n[/example]', {
+      block: true,
+    })
+    expect(html).toContain('<table>')
+    expect(html).toContain('<td>1</td>')
+  })
+
+  it('dedents [example] inside a list item', () => {
+    const content = '- item\n\n  [example]\n  example block\n  [/example]'
     const html = renderContent(content, { block: true })
     expect(html).not.toContain('<pre>')
     expect(html).not.toContain('<code>')
@@ -392,15 +402,34 @@ describe('renderContent extended Markdown', () => {
     expect(html).toContain('<td>1</td>')
   })
 
-  it('does not convert escaped [ex] text', () => {
-    const html = renderContent('\\[ex\\]not an example\\[/ex\\]', { block: true })
+  it('leaves escaped [example] text literal', () => {
+    const html = renderContent('\\[example\\]not an example\\[/example\\]', { block: true })
     expect(html).not.toContain('<details')
-    expect(html).toContain('[ex]')
+    expect(html).not.toContain('example-block')
+    expect(html).toContain('[example]')
   })
 
-  it('keeps the legacy <ex> tag working', () => {
-    const html = renderContent('<ex>legacy</ex>')
-    expect(html).toContain('EX: legacy')
+  it('leaves unmatched or malformed [example] syntax literal', () => {
+    const unclosed = renderContent('[example]no closing tag', { block: true })
+    expect(unclosed).not.toContain('<details')
+    expect(unclosed).not.toContain('example-block')
+    expect(unclosed).toContain('[example]no closing tag')
+
+    const strayClose = renderContent('stray [/example] tag', { block: true })
+    expect(strayClose).not.toContain('example-block')
+    expect(strayClose).toContain('[/example]')
+
+    const malformed = renderContent('[example]bad[/example', { block: true })
+    expect(malformed).not.toContain('example-block')
+    expect(malformed).toContain('[example]bad[/example')
+  })
+})
+
+describe('plainRuleContentText tokens', () => {
+  it('strips example and inline format tokens', () => {
+    expect(plainRuleContentText('[example]See [u]this[/u] and [o]over[/o][/example]')).toBe(
+      'See this and over',
+    )
   })
 })
 

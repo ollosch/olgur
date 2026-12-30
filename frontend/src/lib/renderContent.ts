@@ -14,9 +14,8 @@
  * defence-in-depth.
  *
  * Custom non-HTML tokens: `[color:name]…[/color]`, `[u]…[/u]`,
- * `[o]…[/o]`, and `[ex]…[/ex]`. The legacy `<ex>…</ex>` form is kept for
- * existing content. Block directives use `:::` containers, e.g.
- * `::: list marker=diamond` or `::: list marker=check`.
+ * `[o]…[/o]`, and `[example]…[/example]`. Block directives use `:::`
+ * containers, e.g. `::: list marker=diamond` or `::: list marker=check`.
  */
 
 import MarkdownIt from 'markdown-it'
@@ -118,7 +117,7 @@ export function plainRuleContentText(content: string): string {
     .replace(/\{\{I:[^}]*\}\}/g, ' ')
     .replace(/\{\{L:[^}]*\}\}?/g, ' ')
     .replace(/\[\/?color(?::[a-zA-Z]+)?\]/gi, '')
-    .replace(/\[\/?(?:u|o|ex)\]/gi, '')
+    .replace(/\[\/?(?:u|o|example)\]/gi, '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]*>/g, '')
     .replace(/\{\{[A-Z]:[^}]*\}\}/g, ' ')
@@ -292,9 +291,9 @@ function extractTokens(
 
   let source = content
 
-  // [ex]…[/ex] — block examples. May contain lists, tables, and inline tokens.
+  // [example]…[/example] — block examples. May contain lists, tables, and inline tokens.
   source = source.replace(
-    /(?<!\\)\[ex\]([\s\S]*?)(?<!\\)\[\/ex\]/gi,
+    /(?<!\\)\[example\]([\s\S]*?)(?<!\\)\[\/example\]/gi,
     (match: string, inner: string): string => {
       if (depth > 5) return match
       const innerHtml = renderBlockFragment(inner, options, depth + 1)
@@ -337,17 +336,6 @@ function extractTokens(
       return stash(`<span class="${className}">${innerHtml}</span>`)
     },
   )
-
-  // <ex>…</ex> — example blocks.
-  source = source.replace(/<ex>([\s\S]*?)<\/ex>/gi, (_match: string, inner: string): string => {
-    const innerHtml = renderInlineFragment(inner.trim(), options, depth + 1)
-    if (options?.collapseExamples) {
-      return stash(
-        `<details class="example-block"><summary class="example-label">EX:</summary>${innerHtml}</details>`,
-      )
-    }
-    return stash(`<span class="example-block">EX: ${innerHtml}</span>`)
-  })
 
   // {{I:key}} — rule images. Without owning System/Module context there is no
   // safe URL to derive, so the key renders as plain text instead of a broken
@@ -403,9 +391,9 @@ function prefixExampleLabel(html: string): string {
 }
 
 /**
- * Remove the list-item indentation from a block fragment. `[ex]` blocks are
- * often indented inside a list item; Markdown would otherwise treat the whole
- * body as an indented code block.
+ * Remove the list-item indentation from a block fragment. `[example]` blocks
+ * are often indented inside a list item; Markdown would otherwise treat the
+ * whole body as an indented code block.
  */
 function dedent(content: string): string {
   const lines = content.replace(/\r\n/g, '\n').split('\n')

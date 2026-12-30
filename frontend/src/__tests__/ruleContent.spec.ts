@@ -222,7 +222,7 @@ describe('useRuleContentRenderer', () => {
     })
     const { render } = useRuleContentRenderer()
 
-    const rendered = render('<ex>Roll 2d6</ex> {{I:B.5}}', 'core')
+    const rendered = render('[example]Roll 2d6[/example] {{I:B.5}}', 'core')
 
     expect(rendered.html).toContain('<details')
     expect(rendered.html).toMatch(/<summary[^>]*>EX:<\/summary>/)
