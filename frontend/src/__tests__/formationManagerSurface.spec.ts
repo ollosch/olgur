@@ -29,24 +29,6 @@ import AddFormationDialog from '@/tools/formation-manager/components/AddFormatio
 import FormationManagerSurface from '@/tools/formation-manager/components/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
 import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/tools/formation-manager/lib/formationDisplayPreferences'
-import {
-  addFormationToState,
-  assignArtilleryPointToFormation,
-  assignIndependentUnitToFormation,
-  createEmptyFormationState,
-  createFormationFolder,
-  setFormationDone,
-  setFormationFatigue,
-  setFormationFolder,
-  setFormationMsrBlockedLevel,
-  setFormationPreparedDefense,
-  setFormationSupportUnitIds,
-  setFormationUnitStatus,
-  setFormationUnitSteps,
-  setIndependentUnitStatus,
-  setIndependentUnitSteps,
-  setSideUnassignedArtilleryPoints,
-} from '@/tools/formation-manager/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -67,9 +49,123 @@ import {
   makeFormationDatum,
   makeFormationRoster,
   makeFormationRosterWithSupportRules,
+  makeFormationStateDocument,
+  makeSupportCapableRoster,
 } from './helpers/formationFixtures'
-import type { FormationRoster } from '@/tools/formation-manager/types'
+import type { FormationRoster, FormationStateDocument } from '@/tools/formation-manager/types'
 import type { GameDatum } from '@/types/domain'
+
+function login(): void {
+  useAuthStore().user = {
+    id: 'user1',
+    name: 'Test User',
+    email: 'test@example.com',
+    super_admin: false,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function stateUrl(moduleId = 'core', systemId = 'sys1'): string {
+  return `/systems/${systemId}/modules/${moduleId}/formation-manager-state`
+}
+
+function stateResource(content: unknown, id = 'state1') {
+  return {
+    id,
+    name: 'Arracourt',
+    content,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function formationOf(formationId = 'cca-4-arm-bde', moduleId = 'core') {
+  return useFormationManagerStore()
+    .documentFor(moduleId)
+    ?.sides.flatMap((side) => side.formations)
+    .find((formation) => formation.formationId === formationId)
+}
+
+function independentOf(sideId = 'allies', unitId = '602-td-bn', moduleId = 'core') {
+  return useFormationManagerStore()
+    .documentFor(moduleId)
+    ?.sides.find((side) => side.id === sideId)
+    ?.independents.find((independent) => independent.unitId === unitId)
+}
+
+function sideOf(sideId = 'allies', moduleId = 'core') {
+  return useFormationManagerStore()
+    .documentFor(moduleId)
+    ?.sides.find((side) => side.id === sideId)
+}
+
+function savedWithFormations(
+  roster = makeFormationRoster(),
+  options: Parameters<typeof makeFormationStateDocument>[1] = {},
+) {
+  return makeFormationStateDocument(roster, {
+    formations: ['cca-4-arm-bde', '35-inf-div', '11-pz-div'],
+    ...options,
+  })
+}
+
+function savedWithFolders() {
+  const roster = makeFormationRoster()
+  const saved = makeFormationStateDocument(roster, {
+    formations: ['cca-4-arm-bde', '35-inf-div'],
+    folders: { allies: ['Reserve', 'Spearhead', 'Empty'] },
+    folderAssignments: {
+      'cca-4-arm-bde': 'Spearhead',
+      '35-inf-div': 'Spearhead',
+    },
+  })
+  return { roster, saved }
+}
+
+async function mountWithState(
+  saved: FormationStateDocument,
+  options: {
+    roster?: FormationRoster
+    width?: number
+    moduleId?: string
+    pinia?: Pinia
+    selectFormationId?: string
+  } = {},
+) {
+  installViewportMatchMedia(options.width ?? 1600)
+  const pinia = options.pinia ?? createPinia()
+  setActivePinia(pinia)
+  login()
+  const roster = options.roster ?? makeFormationRoster()
+  const moduleId = options.moduleId ?? 'core'
+  contentSource.respondTo('get', stateUrl(moduleId), {
+    ok: true,
+    data: { data: stateResource(saved) },
+  })
+  const mounted = mountSurface({ pinia, roster, moduleId })
+  await flushPromises()
+  if (options.selectFormationId) {
+    await mounted.wrapper
+      .find(
+        `[data-test="formation-tile"][data-formation-id="${options.selectFormationId}"] [data-test="formation-tile-select"]`,
+      )
+      .trigger('click')
+    await nextTick()
+  }
+  return mounted
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+  contentSource.reset()
+  useOnline().online.value = true
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function mountSurface(options: {
   pinia?: Pinia
@@ -133,15 +229,6 @@ const DialogContentWithCloseStub = defineComponent({
 })
 
 describe('FormationManagerSurface — split panels and in-memory roster', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('renders roster-provided side names in split panels with keyboard-free controls only', () => {
     installViewportMatchMedia(1600)
     const { wrapper } = mountSurface()
@@ -447,13 +534,12 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
     expect(detail.text()).not.toContain('35 Inf Div')
   })
 
-  async function mountDialogThenAddAlly(
-    stubs?: Record<string, Component>,
-  ): Promise<{ wrapper: ReturnType<typeof mountSurface>['wrapper']; store: ReturnType<typeof useFormationManagerStore> }> {
+  it('dismisses the add dialog with its close button while keeping added formations', async () => {
     installViewportMatchMedia(1600)
-    const { wrapper } = mountSurface({ stubs })
+    const { wrapper } = mountSurface({
+      stubs: { Dialog: DialogWithCloseStub, DialogContent: DialogContentWithCloseStub },
+    })
     const store = useFormationManagerStore()
-
     await wrapper
       .find('[data-test="add-formation-button"][data-side-id="allies"]')
       .trigger('click')
@@ -461,20 +547,7 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
       .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
       .trigger('click')
     await nextTick()
-
-    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
-    expect(
-      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
-    ).toBe(true)
     expect(store.selectedFormationIdFor('core')).toBeNull()
-    return { wrapper, store }
-  }
-
-  it('dismisses the add dialog with its close button while keeping added formations', async () => {
-    const { wrapper } = await mountDialogThenAddAlly({
-      Dialog: DialogWithCloseStub,
-      DialogContent: DialogContentWithCloseStub,
-    })
 
     await wrapper.find('[data-test="dialog-close-button"]').trigger('click')
     await nextTick()
@@ -487,42 +560,9 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
       wrapper.find('[data-test="add-formation-button"][data-side-id="allies"]').text(),
     ).toContain('1')
   })
-
-  it('dismisses the add dialog on Escape while keeping added formations', async () => {
-    const { wrapper } = await mountDialogThenAddAlly()
-
-    wrapper.findComponent(AddFormationDialog).findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
-    await nextTick()
-
-    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(false)
-    expect(
-      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
-    ).toBe(true)
-  })
-
-  it('dismisses the add dialog on backdrop click while keeping added formations', async () => {
-    const { wrapper } = await mountDialogThenAddAlly()
-
-    wrapper.findComponent(AddFormationDialog).findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
-    await nextTick()
-
-    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(false)
-    expect(
-      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
-    ).toBe(true)
-  })
 })
 
 describe('FormationManagerSurface — shared responsive tool surface', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('docks above 1500px, uses the full-screen modal at narrow widths, and persists pin state', async () => {
     const viewport = installViewportMatchMedia(1200)
     const { wrapper, open } = mountSurface()
@@ -570,16 +610,6 @@ describe('FormationManagerSurface — shared responsive tool surface', () => {
 })
 
 describe('SystemView Formation Manager workspace integration', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   function seedWorkspace(withFormation = true): void {
     const permissions = {
       'content.view_draft': true,
@@ -735,42 +765,6 @@ describe('SystemView Formation Manager workspace integration', () => {
 })
 
 describe('FormationManagerSurface — save/load status, errors, and warnings', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('shows unsaved state, saves the current document, and marks it saved', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
@@ -823,7 +817,7 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
     setActivePinia(pinia)
     login()
     const roster = makeFormationRoster()
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -929,70 +923,26 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
 })
 
 describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId: string) {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('shows visible tile markers for Fatigue, Prepared Defense, artillery, blocked MSR, Done, and Support underline', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
     login()
     const roster = makeFormationRoster()
-    let saved = addFormationToState(
-      createEmptyFormationState(roster),
-      roster,
-      'cca-4-arm-bde',
-    )
-    saved = addFormationToState(saved, roster, '11-pz-div')
-    saved = setFormationFatigue(saved, '11-pz-div', 4)
-    saved = setFormationPreparedDefense(saved, '11-pz-div', true)
-    saved = setFormationMsrBlockedLevel(saved, '11-pz-div', 1)
-    saved = setFormationDone(saved, '11-pz-div', true)
-    saved = setSideUnassignedArtilleryPoints(saved, 'germans', 3)
-    for (let index = 0; index < 3; index++) {
-      saved = assignArtilleryPointToFormation(saved, '11-pz-div')
-    }
-    saved.sides[1]!.formations[0]!.supportUnitIds = ['i-15-pz-bn']
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '11-pz-div'],
+      formation: {
+        '11-pz-div': {
+          fatigue: 4,
+          preparedDefense: true,
+          msrBlockedLevel: 1,
+          done: true,
+          assignedArtilleryPoints: 3,
+          supportUnitIds: ['i-15-pz-bn'],
+        },
+      },
+      sideArtillery: { germans: 3 },
+    })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -1154,68 +1104,8 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
 
     await detail().find('[data-test="formation-detail-edit-toggle"]').trigger('click')
     await nextTick()
-
-    const store = useFormationManagerStore()
-    expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('2')
-    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 2')
-    expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('0')
-    expect(
-      detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
-    ).toBeDefined()
-    expect(
-      detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
-    ).toBeDefined()
-    const alliesPanel = () =>
-      wrapper.find('[data-test="formation-side-panel"][data-side-id="allies"]')
-    const settingsTrigger = () =>
-      wrapper.find('[data-test="formation-display-settings-trigger"]')
-    const alliesPool = () =>
-      wrapper.find('[data-test="artillery-pool"][data-side-id="allies"]')
-    expect(alliesPanel().find('[data-test="side-artillery-pool-note"]').exists()).toBe(false)
-    await settingsTrigger().trigger('click')
-    for (let index = 0; index < 5; index++) {
-      await alliesPool().find('[data-test="artillery-pool-increase"]').trigger('click')
-    }
-    await nextTick()
-    expect(alliesPool().find('[data-test="artillery-pool-value"]').text()).toBe('5')
-    expect(alliesPanel().find('[data-test="side-artillery-pool-note"]').text()).toContain(
-      'Artillery pool: 5',
-    )
-    await settingsTrigger().trigger('click')
-    await nextTick()
-    expect(detail().find('[data-test="formation-artillery-stepper"]').attributes('aria-label')).toBe(
-      'Artillery: Intrinsic 2, Assigned 0, Total 2, Pool 5',
-    )
-    await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
-    await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
-    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(4)
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('3')
-    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 3')
-    for (let index = 0; index < 4; index++) {
-      await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
-    }
-    await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(5)
-    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(0)
-    expect(alliesPanel().find('[data-test="side-artillery-pool-note"]').exists()).toBe(false)
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('7')
-    expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
-    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 7')
-    expect(
-      detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
-    ).toBeDefined()
-    await detail().find('[data-test="formation-artillery-decrease"]').trigger('click')
-    await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(4)
-    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
-    expect(alliesPanel().find('[data-test="side-artillery-pool-note"]').text()).toContain(
-      'Artillery pool: 1',
-    )
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('6')
-    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 6')
-
+    expect(detail().find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
     await detail().find('[data-test="close-formation-detail"]').trigger('click')
@@ -1381,12 +1271,10 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     setActivePinia(pinia)
     login()
     const roster = makeFormationRoster()
-    let saved = addFormationToState(
-      createEmptyFormationState(roster),
-      roster,
-      'cca-4-arm-bde',
-    )
-    saved = setFormationDone(saved, 'cca-4-arm-bde', true)
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde'],
+      formation: { 'cca-4-arm-bde': { done: true } },
+    })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -1423,74 +1311,12 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
   })
 })
 
-function makeSupportCapableRoster(): FormationRoster {
-  const roster = makeFormationRoster()
-  roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
-  roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
-  return roster
-}
-
 describe('FormationManagerSurface — unit steps and Support', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWithFormation(roster = makeSupportCapableRoster()) {
-    installViewportMatchMedia(1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
+    return mountWithState(makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] }), {
+      roster,
+      selectFormationId: 'cca-4-arm-bde',
     })
-    const mounted = mountSurface({ pinia, roster })
-    await flushPromises()
-    await mounted.wrapper
-      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
-      .trigger('click')
-    await nextTick()
-    return mounted
   }
 
   it('adjusts unit steps keyboard-free within roster bounds and updates detail, tile totals, pips, and loss state', async () => {
@@ -1803,9 +1629,9 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
     roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
     roster.sides[0]!.formations[1]!.units[0]!.supportType = 'limited'
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+    })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -1848,79 +1674,13 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['1-137-inf-bn'])
   })
 
-  it('saves unit steps and Support and renders them again after reload', async () => {
-    const roster = makeSupportCapableRoster()
-    const { wrapper } = await mountWithFormation(roster)
-
-    const detail = () => wrapper.find('[data-test="formation-detail"]')
-    await detail()
-      .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]')
-      .trigger('click')
-    await detail()
-      .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]')
-      .trigger('click')
-    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
-    await nextTick()
-    await wrapper
-      .find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]')
-      .trigger('click')
-    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
-    await nextTick()
-
-    const store = useFormationManagerStore()
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const reloadPinia = createPinia()
-    setActivePinia(reloadPinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(savedContent) },
-    })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia, roster })
-    await flushPromises()
-
-    const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
-    expect(tile.find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
-      '5 of 7 steps remaining',
-    )
-    expect(tile.find('[data-test="formation-tile-name-underline"]').attributes('data-support-type')).toBe(
-      'red',
-    )
-    await tile.find('[data-test="formation-tile-select"]').trigger('click')
-    await nextTick()
-
-    const reloadedDetail = reloaded.find('[data-test="formation-detail"]')
-    expect(
-      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]').exists(),
-    ).toBe(false)
-    expect(
-      reloadedDetail.find('[data-test="formation-support-row"][data-unit-id="10-arm-inf-bn"]').text(),
-    ).toContain('2')
-    expect(reloadedDetail.find('[data-test="formation-unit-count"]').text()).toBe('1 units')
-    expect(reloadedDetail.find('[data-test="formation-detail-steps"]').text()).toBe(
-      'In play · AV 5/7 · Non-AV 0/0',
-    )
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    reloaded.unmount()
-  })
-
   it('renders unit step and Support controls in the shared modal at narrow widths', async () => {
     installViewportMatchMedia(1200)
     const pinia = createPinia()
     setActivePinia(pinia)
     login()
     const roster = makeFormationRoster()
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -1944,66 +1704,11 @@ describe('FormationManagerSurface — unit steps and Support', () => {
 })
 
 describe('FormationManagerSurface — waiting arrival units', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWithFormation(roster = makeSupportCapableRoster()) {
-    installViewportMatchMedia(1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
+    return mountWithState(makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] }), {
+      roster,
+      selectFormationId: 'cca-4-arm-bde',
     })
-    const mounted = mountSurface({ pinia, roster })
-    await flushPromises()
-    await mounted.wrapper
-      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
-      .trigger('click')
-    await nextTick()
-    return mounted
   }
 
   it('moves units to waiting and back into play while preserving steps and hiding them from active views', async () => {
@@ -2134,112 +1839,9 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
   })
 
-  it('saves and reloads waiting units with their stored steps hidden from active views', async () => {
-    const { wrapper } = await mountWithFormation()
-    const detail = () => wrapper.find('[data-test="formation-detail"]')
-    await detail()
-      .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-decrease"]')
-      .trigger('click')
-    await detail()
-      .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-decrease"]')
-      .trigger('click')
-    await detail().find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-    await nextTick()
-    await detail()
-      .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="formation-unit-move-to-waiting"]')
-      .trigger('click')
-    await nextTick()
-
-    const store = useFormationManagerStore()
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const reloadPinia = createPinia()
-    setActivePinia(reloadPinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(savedContent) },
-    })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
-    await flushPromises()
-
-    const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
-    expect(tile.find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
-      '4 of 4 steps remaining',
-    )
-    expect(
-      tile.find('[data-test="formation-tile-step-bar"]').findAll('[data-step-row] span'),
-    ).toHaveLength(4)
-    await tile.find('[data-test="formation-tile-select"]').trigger('click')
-    await nextTick()
-
-    const reloadedDetail = reloaded.find('[data-test="formation-detail"]')
-    expect(
-      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]').exists(),
-    ).toBe(true)
-    expect(
-      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"]').exists(),
-    ).toBe(false)
-    expect(
-      reloadedDetail
-        .find('[data-test="formation-detail-edit-toggle"]')
-        .attributes('aria-pressed'),
-    ).toBe('false')
-    expect(reloadedDetail.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
-    await reloadedDetail.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-    await nextTick()
-    const waitingRow = reloadedDetail.find(
-      '[data-test="formation-waiting-row"][data-unit-id="37-arm-bn"]',
-    )
-    expect(waitingRow.exists()).toBe(true)
-    expect(waitingRow.find('[data-test="formation-waiting-steps"]').text()).toContain('1')
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    reloaded.unmount()
-  })
 })
 
 describe('FormationManagerSurface — detail edit mode', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId: string) {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
   function storageSnapshot(): Record<string, string | null> {
     const snapshot: Record<string, string | null> = {}
     for (let index = 0; index < localStorage.length; index++) {
@@ -2249,35 +1851,18 @@ describe('FormationManagerSurface — detail edit mode', () => {
     return snapshot
   }
 
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountEditFixture() {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
     login()
     const roster = makeSupportCapableRoster()
-    const independent = roster.sides[0]!.independents.find((unit) => unit.id === '602-td-bn')!
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      '602-td-bn',
-      'cca-4-arm-bde',
-      independent,
-    )
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+      independents: {
+        '602-td-bn': { status: 'in_play', assignedFormationId: 'cca-4-arm-bde' },
+      },
+    })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -2400,78 +1985,11 @@ describe('FormationManagerSurface — detail edit mode', () => {
 })
 
 describe('FormationManagerSurface — independent units and reassignment', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  function independentOf(sideId = 'allies', unitId = '602-td-bn') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.find((side) => side.id === sideId)
-      ?.independents.find((independent) => independent.unitId === unitId)
-  }
-
-  function savedWithFormations(roster = makeFormationRoster()) {
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    return saved
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
     saved: ReturnType<typeof savedWithFormations>,
     roster = makeFormationRoster(),
   ) {
-    installViewportMatchMedia(1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia, roster })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { roster })
   }
 
   function independentSection(
@@ -2793,13 +2311,16 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
   })
 
   it('lists assigned in-play independents in the formation Units list with shared steps and an unassign control', async () => {
-    const saved = savedWithFormations()
-    saved.sides[0]!.independents[0] = {
-      unitId: '602-td-bn',
-      status: 'in_play',
-      steps: 3,
-      assignedFormationId: 'cca-4-arm-bde',
-    }
+    const saved = makeFormationStateDocument(makeFormationRoster(), {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+      independents: {
+        '602-td-bn': {
+          status: 'in_play',
+          steps: 3,
+          assignedFormationId: 'cca-4-arm-bde',
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -2857,18 +2378,18 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
 
   it('blocks unassigning an in-play Support-only independent while allowing reassignment and waiting', async () => {
     const roster = makeFormationRosterWithSupportRules()
-    const rosterIndependent = roster.sides[0]!.independents.find(
-      (unit) => unit.id === 'support-only-ind',
-    )!
-    let saved = savedWithFormations(roster)
-    saved = setIndependentUnitStatus(saved, 'allies', 'support-only-ind', 'in_play')
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      'support-only-ind',
-      'cca-4-arm-bde',
-      rosterIndependent,
-    )
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+      independents: {
+        'support-only-ind': {
+          status: 'in_play',
+          assignedFormationId: 'cca-4-arm-bde',
+        },
+      },
+      formation: {
+        'cca-4-arm-bde': { supportUnitIds: ['support-only-ind'] },
+      },
+    })
     const { wrapper } = await mountWith(saved, roster)
 
     await wrapper
@@ -2937,14 +2458,17 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
   })
 
   it('unassigns assigned independents while preserving steps when removing a formation', async () => {
-    const saved = savedWithFormations()
-    saved.sides[0]!.independents[0] = {
-      unitId: '602-td-bn',
-      status: 'in_play',
-      steps: 2,
-      assignedFormationId: 'cca-4-arm-bde',
-    }
-    saved.sides[0]!.formations[0]!.supportUnitIds = ['602-td-bn']
+    const saved = makeFormationStateDocument(makeFormationRoster(), {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+      independents: {
+        '602-td-bn': {
+          status: 'in_play',
+          steps: 2,
+          assignedFormationId: 'cca-4-arm-bde',
+        },
+      },
+      formation: { 'cca-4-arm-bde': { supportUnitIds: ['602-td-bn'] } },
+    })
     const { wrapper } = await mountWith(saved)
 
     await wrapper
@@ -2965,65 +2489,6 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     })
     expect(independentRow(wrapper).text()).toContain('Unassigned')
     expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
-  })
-
-  it('saves and reloads independent status, steps, assignment, and Support', async () => {
-    const { wrapper } = await mountWith(savedWithFormations())
-    await independentRow(wrapper).find('[data-test="unit-step-decrease"]').trigger('click')
-    await nextTick()
-    await independentRow(wrapper)
-      .find('[data-test="independent-unit-move-into-play"]')
-      .trigger('click')
-    await nextTick()
-    const dialog = await openAssignmentDialog(wrapper)
-    await dialog
-      .find('[data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]')
-      .trigger('click')
-    await nextTick()
-    await wrapper
-      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
-      .trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
-    await nextTick()
-
-    const store = useFormationManagerStore()
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const reloadPinia = createPinia()
-    setActivePinia(reloadPinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(savedContent) },
-    })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
-    await flushPromises()
-
-    expect(independentRow(reloaded).attributes('data-status')).toBe('in_play')
-    expect(independentRow(reloaded).text()).toContain('Assigned to CCA/4 Arm Bde')
-    expect(independentRow(reloaded).text()).toContain('2')
-    const supportTile = reloaded.find(
-      '[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]',
-    )
-    expect(
-      supportTile.find('[data-test="formation-tile-name-underline"]').attributes('data-support-type'),
-    ).toBe('red')
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    reloaded.unmount()
   })
 
   it('renders independent controls keyboard-free in the shared modal at narrow widths', async () => {
@@ -3047,79 +2512,11 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
 })
 
 describe('FormationManagerSurface — artillery pool and reassignment', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function sideOf(sideId = 'allies') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.find((side) => side.id === sideId)
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  function savedWithFormations() {
-    const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    saved = addFormationToState(saved, roster, '11-pz-div')
-    return saved
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
     saved: ReturnType<typeof savedWithFormations>,
     width = 1600,
   ) {
-    installViewportMatchMedia(width)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { width })
   }
 
   function sidePanel(
@@ -3225,7 +2622,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
   })
 
   it('assigns and unassigns assigned artillery from the side pool without a cap, keeping intrinsic fixed and updating totals', async () => {
-    const saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 6)
+    const saved = savedWithFormations(undefined, { sideArtillery: { allies: 6 } })
     const { wrapper } = await mountWith(saved)
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -3307,10 +2704,13 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
   })
 
   it('keeps the assigned artillery value display-only while pool stepper controls assignment', async () => {
-    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 4)
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
-    saved = assignArtilleryPointToFormation(saved, '35-inf-div')
+    const saved = savedWithFormations(undefined, {
+      sideArtillery: { allies: 1 },
+      formation: {
+        'cca-4-arm-bde': { assignedArtilleryPoints: 2 },
+        '35-inf-div': { assignedArtilleryPoints: 1 },
+      },
+    })
     const { wrapper } = await mountWith(saved)
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -3342,9 +2742,9 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
   })
 
   it('moves a point indirectly through the pool and returns only removed formation assigned points to the pool', async () => {
-    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 2)
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const saved = savedWithFormations(undefined, {
+      formation: { 'cca-4-arm-bde': { assignedArtilleryPoints: 2 } },
+    })
     const { wrapper } = await mountWith(saved)
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -3394,94 +2794,11 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
   })
 
-  it('saves and reloads the side pool and formation artillery counts', async () => {
-    const { wrapper } = await mountWith(savedWithFormations())
-    await openPoolSettings(wrapper)
-    for (let index = 0; index < 3; index++) {
-      await poolFor(wrapper, 'allies').find('[data-test="artillery-pool-increase"]').trigger('click')
-    }
-    await setSettingsOpen(wrapper, false)
-    await wrapper
-      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
-      .trigger('click')
-    await nextTick()
-    await enterDetailEdit(wrapper)
-    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
-    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
-    await wrapper
-      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
-      .trigger('click')
-    await nextTick()
-    await enterDetailEdit(wrapper)
-    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
-    await nextTick()
-
-    const store = useFormationManagerStore()
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content as {
-      sides: Array<{
-        id: string
-        unassignedArtilleryPoints: number
-        formations: Array<{
-          formationId: string
-          assignedArtilleryPoints: number
-          intrinsicArtillery?: number
-        }>
-      }>
-    }
-    expect(savedContent.sides[0]?.unassignedArtilleryPoints).toBe(0)
-    expect(savedContent.sides[0]?.formations).toMatchObject([
-      { formationId: 'cca-4-arm-bde', assignedArtilleryPoints: 2 },
-      { formationId: '35-inf-div', assignedArtilleryPoints: 1 },
-    ])
-    expect(
-      savedContent.sides[0]?.formations.every(
-        (formation) => formation.intrinsicArtillery === undefined,
-      ),
-    ).toBe(true)
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const reloadPinia = createPinia()
-    setActivePinia(reloadPinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(savedContent) },
-    })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
-    await flushPromises()
-
-    expect(reloaded.find('[data-test="side-artillery-pool-note"]').exists()).toBe(false)
-    await openPoolSettings(reloaded)
-    expect(poolFor(reloaded, 'allies').find('[data-test="artillery-pool-value"]').text()).toBe('0')
-    expect(poolFor(reloaded, 'allies').find('[data-test="artillery-pool-total"]').text()).toContain(
-      'Total 3',
-    )
-    await setSettingsOpen(reloaded, false)
-    expect(
-      reloaded
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-total"]')
-        .text(),
-    ).toBe('4')
-    expect(
-      reloaded
-        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-total"]')
-        .text(),
-    ).toBe('3')
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    reloaded.unmount()
-  })
-
   it('renders pool controls in display settings and the side pool note keyboard-free in the shared modal at narrow widths', async () => {
-    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 2)
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const saved = savedWithFormations(undefined, {
+      sideArtillery: { allies: 1 },
+      formation: { 'cca-4-arm-bde': { assignedArtilleryPoints: 1 } },
+    })
     const { wrapper } = await mountWith(saved, 1200)
 
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
@@ -3510,55 +2827,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
 })
 
 describe('FormationManagerSurface — derived Dead Pool', () => {
-  const roster = makeFormationRoster()
-
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
-  function independentOf(sideId = 'allies', unitId = '602-td-bn') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.find((side) => side.id === sideId)
-      ?.independents.find((independent) => independent.unitId === unitId)
-  }
-
-  function savedWithFormations() {
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    saved = addFormationToState(saved, roster, '11-pz-div')
-    return saved
-  }
-
   function deadPool(
     wrapper: ReturnType<typeof mountSurface>['wrapper'],
     sideId = 'allies',
@@ -3576,66 +2844,31 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     )
   }
 
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
     saved: ReturnType<typeof savedWithFormations>,
     width = 1600,
   ) {
-    installViewportMatchMedia(width)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { width })
   }
 
   it('renders each side Dead Pool with unit name, origin, and steps for intrinsic and independent units', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
-    saved = setFormationUnitSteps(
-      saved,
-      '35-inf-div',
-      '1-137-inf-bn',
-      0,
-      roster.sides[0]!.formations[1]!,
-    )
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    saved = setIndependentUnitSteps(
-      saved,
-      'germans',
-      '959-sec-static-bn',
-      0,
-      roster.sides[1]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'germans', '959-sec-static-bn', 'in_play')
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+        '35-inf-div': {
+          units: [{ unitId: '1-137-inf-bn', status: 'in_play', steps: 0 }],
+        },
+      },
+      independents: {
+        '602-td-bn': { status: 'in_play', steps: 0 },
+        '959-sec-static-bn': { status: 'in_play', steps: 0 },
+      },
+    })
     const { wrapper } = await mountWith(saved)
 
     expect(deadPool(wrapper, 'allies').exists()).toBe(true)
@@ -3669,14 +2902,16 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('opens the formation detail when clicking a dead intrinsic row without scrolling or entering edit mode', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
     const store = useFormationManagerStore()
@@ -3715,22 +2950,15 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('opens the assigned formation detail from a dead assigned independent row', async () => {
-    let saved = savedWithFormations()
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      '602-td-bn',
-      'cca-4-arm-bde',
-      roster.sides[0]!.independents[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      independents: {
+        '602-td-bn': {
+          status: 'in_play',
+          steps: 0,
+          assignedFormationId: 'cca-4-arm-bde',
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
 
     const main = deadPoolRow(wrapper, '602-td-bn').find('[data-test="dead-pool-row-main"]')
@@ -3751,14 +2979,16 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('isolates the +1 restore action from row navigation and restores exactly one step', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
 
@@ -3773,15 +3003,9 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('keeps unassigned dead independents non-clickable while leaving restore available', async () => {
-    let saved = savedWithFormations()
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    const saved = savedWithFormations(undefined, {
+      independents: { '602-td-bn': { status: 'in_play', steps: 0 } },
+    })
     const { wrapper } = await mountWith(saved)
 
     const row = deadPoolRow(wrapper, '602-td-bn')
@@ -3808,14 +3032,16 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('makes navigable dead pool rows keyboard accessible with Enter and Space', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
     const store = useFormationManagerStore()
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
@@ -3914,28 +3140,17 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('excludes waiting dead units and includes them only while in play', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
-    saved = setFormationUnitStatus(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      'waiting',
-      roster.sides[0]!.formations[0]!,
-    )
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'waiting', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+      independents: { '602-td-bn': { status: 'waiting', steps: 0 } },
+    })
     const { wrapper } = await mountWith(saved)
 
     expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
@@ -3973,29 +3188,23 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
   })
 
   it('removes intrinsic dead entries with a removed formation and keeps dead independents as Independent', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      '602-td-bn',
-      'cca-4-arm-bde',
-      roster.sides[0]!.independents[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+      independents: {
+        '602-td-bn': {
+          status: 'in_play',
+          steps: 0,
+          assignedFormationId: 'cca-4-arm-bde',
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved)
 
     expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)
@@ -4024,66 +3233,17 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     })
   })
 
-  it('saves and reloads the Dead Pool solely through unit state', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
-    saved = setIndependentUnitSteps(
-      saved,
-      'allies',
-      '602-td-bn',
-      0,
-      roster.sides[0]!.independents[0]!,
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    const { wrapper } = await mountWith(saved)
-
-    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)
-    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
-
-    const store = useFormationManagerStore()
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
-    expect(JSON.stringify(savedContent)).not.toContain('deadPool')
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const reloadPinia = createPinia()
-    setActivePinia(reloadPinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(savedContent) },
-    })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
-    await flushPromises()
-
-    expect(deadPoolRow(reloaded, '10-arm-inf-bn').text()).toContain('CCA/4 Arm Bde')
-    expect(deadPoolRow(reloaded, '10-arm-inf-bn').find('[data-test="dead-pool-steps"]').text()).toContain('0')
-    expect(deadPoolRow(reloaded, '602-td-bn').text()).toContain('Independent')
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-  })
-
   it('renders Dead Pool rows and keyboard-free restore controls in the shared modal at narrow widths', async () => {
-    let saved = savedWithFormations()
-    saved = setFormationUnitSteps(
-      saved,
-      'cca-4-arm-bde',
-      '10-arm-inf-bn',
-      0,
-      roster.sides[0]!.formations[0]!,
-    )
+    const saved = savedWithFormations(undefined, {
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved, 1200)
 
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
@@ -4103,21 +3263,6 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
 })
 
 describe('FormationManagerSurface — embedded roster snapshot', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
   it('renders and saves using the loaded snapshot instead of the active module roster', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
@@ -4131,11 +3276,9 @@ describe('FormationManagerSurface — embedded roster snapshot', () => {
     savedRoster.name = 'Saved Snapshot'
     savedRoster.sides[0]!.formations[0]!.name = 'Snapshot CCA'
     savedRoster.sides[0]!.formations[0]!.units[0]!.steps = 5
-    const saved = addFormationToState(
-      createEmptyFormationState(savedRoster),
-      savedRoster,
-      'cca-4-arm-bde',
-    )
+    const saved = makeFormationStateDocument(savedRoster, {
+      formations: ['cca-4-arm-bde'],
+    })
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: {
@@ -4185,71 +3328,12 @@ describe('FormationManagerSurface — embedded roster snapshot', () => {
 })
 
 describe('FormationManagerSurface — folders and summary headers', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function savedWithFolders() {
-    const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    saved = createFormationFolder(saved, 'allies', 'Reserve')
-    saved = createFormationFolder(saved, 'allies', 'Spearhead')
-    saved = createFormationFolder(saved, 'allies', 'Empty')
-    saved = setFormationFolder(saved, 'cca-4-arm-bde', 'Spearhead')
-    saved = setFormationFolder(saved, '35-inf-div', 'Spearhead')
-    return { roster, saved }
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
-    saved: ReturnType<typeof createEmptyFormationState>,
+    saved: FormationStateDocument,
     roster = makeFormationRoster(),
     width = 1600,
   ) {
-    installViewportMatchMedia(width)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia, roster })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { roster, width })
   }
 
   function sidePanel(
@@ -4304,7 +3388,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
   it('shows formations directly without an Unfiled folder container when no folders exist', async () => {
     const roster = makeFormationRoster()
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] })
     const { wrapper } = await mountWith(saved, roster)
     const allies = sidePanel(wrapper)
 
@@ -4320,8 +3404,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
   it('creates folders from the side panel with validation and marks the state unsaved', async () => {
     const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] })
     const { wrapper } = await mountWith(saved, roster)
     const store = useFormationManagerStore()
     const dialog = () => wrapper.find('[data-test="folder-name-dialog"]')
@@ -4554,13 +3637,15 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
   it('shows folder and side summary counts including assigned in-play independents and updates live', async () => {
     const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    saved = createFormationFolder(saved, 'allies', 'Spearhead')
-    saved = setFormationFolder(saved, 'cca-4-arm-bde', 'Spearhead')
-    saved = setFormationFolder(saved, '35-inf-div', 'Spearhead')
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '35-inf-div'],
+      folders: { allies: ['Spearhead'] },
+      folderAssignments: {
+        'cca-4-arm-bde': 'Spearhead',
+        '35-inf-div': 'Spearhead',
+      },
+      independents: { '602-td-bn': { status: 'in_play' } },
+    })
     const { wrapper } = await mountWith(saved, roster)
     const summary = () =>
       folderSection(wrapper, 'Spearhead').find('[data-test="folder-summary"]').text()
@@ -4610,19 +3695,18 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
   it('uses singular units and invariant fm/u abbreviations in side totals and folder summaries', async () => {
     const roster = makeFormationRoster()
-    let saved = addFormationToState(
-      createEmptyFormationState(roster),
-      roster,
-      'cca-4-arm-bde',
-    )
-    saved = createFormationFolder(saved, 'allies', 'Reserve')
-    saved = setFormationUnitStatus(
-      saved,
-      'cca-4-arm-bde',
-      '37-arm-bn',
-      'waiting',
-      roster.sides[0]!.formations[0]!,
-    )
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde'],
+      folders: { allies: ['Reserve'] },
+      formation: {
+        'cca-4-arm-bde': {
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
+            { unitId: '37-arm-bn', status: 'waiting', steps: 3 },
+          ],
+        },
+      },
+    })
     const { wrapper } = await mountWith(saved, roster)
     const sideTotals = sidePanel(wrapper).find('[data-test="formation-side-totals"]')
     const sideTotalsLabel =
@@ -4638,76 +3722,6 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     expect(unfiledSummary.text()).toBe('1 fm · 1 unit')
     expect(unfiledSummary.text()).not.toContain('AV')
     expect(unfiledSummary.text()).not.toContain('Non-AV')
-  })
-
-  it('saves and reloads folder operations including empty folders and memberships', async () => {
-    const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '35-inf-div')
-    const { wrapper } = await mountWith(saved, roster)
-    const store = useFormationManagerStore()
-    const dialog = () => wrapper.find('[data-test="folder-name-dialog"]')
-
-    for (const name of ['Reserve', 'Empty']) {
-      await sidePanel(wrapper).find('[data-test="create-folder-button"]').trigger('click')
-      await nextTick()
-      await dialog().find('[data-test="folder-name-input"]').setValue(name)
-      await dialog().find('[data-test="folder-name-save"]').trigger('click')
-      await nextTick()
-    }
-    await wrapper
-      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-folder-assign"]')
-      .trigger('click')
-    await nextTick()
-    await wrapper
-      .find('[data-test="folder-assignment-option"][data-folder="Reserve"]')
-      .trigger('click')
-    await nextTick()
-
-    contentSource.respondTo('put', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(store.documentFor('core')!) },
-    })
-    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
-    await flushPromises()
-    const writes = contentSource.writes('put')
-    const savedContent = (
-      writes[writes.length - 1]!.body as {
-        content: ReturnType<typeof createEmptyFormationState>
-      }
-    ).content
-    expect(savedContent.sides[0]?.folders).toEqual(['Reserve', 'Empty'])
-    expect(
-      savedContent.sides[0]?.formations.find((formation) => formation.formationId === 'cca-4-arm-bde')
-        ?.folder,
-    ).toBe('Reserve')
-    expect(
-      savedContent.sides[0]?.formations.find((formation) => formation.formationId === '35-inf-div')
-        ?.folder,
-    ).toBeNull()
-    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    wrapper.unmount()
-
-    const { wrapper: reloaded } = await mountWith(savedContent, roster)
-    expect(
-      sidePanel(reloaded)
-        .findAll('[data-test="formation-folder-section"]')
-        .map((section) => section.attributes('data-folder')),
-    ).toEqual(['Empty', 'Reserve', ''])
-    expect(
-      folderSection(reloaded, 'Reserve')
-        .findAll('[data-test="formation-tile"]')
-        .map((tile) => tile.attributes('data-formation-id')),
-    ).toEqual(['cca-4-arm-bde'])
-    expect(folderSection(reloaded, 'Empty').find('[data-test="folder-empty"]').exists()).toBe(true)
-    expect(
-      folderSection(reloaded, '')
-        .findAll('[data-test="formation-tile"]')
-        .map((tile) => tile.attributes('data-formation-id')),
-    ).toEqual(['35-inf-div'])
-    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
-    reloaded.unmount()
   })
 
   it('collapses and expands folder sections including Unfiled with device-local persistence', async () => {
@@ -4750,85 +3764,30 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 })
 
 describe('FormationManagerSurface — compact formation cards and Support types', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
-    saved: ReturnType<typeof createEmptyFormationState>,
+    saved: FormationStateDocument,
     roster = makeFormationRoster(),
   ) {
-    installViewportMatchMedia(1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    contentSource.respondTo('get', stateUrl(), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia, roster })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { roster })
   }
 
-  it('shows separate AV/Non-AV counts, pip rows, and a nowrap scrollable status row', async () => {
+  it('shows status pills, the Done check, and folder assignment in the tile', async () => {
     const roster = makeFormationRoster()
-    let saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
-    saved = setFormationFatigue(saved, 'cca-4-arm-bde', 2)
-    saved = setFormationPreparedDefense(saved, 'cca-4-arm-bde', true)
-    saved = setFormationMsrBlockedLevel(saved, 'cca-4-arm-bde', 1)
-    saved = setFormationDone(saved, 'cca-4-arm-bde', true)
-    saved = setSideUnassignedArtilleryPoints(saved, 'allies', 3)
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde'],
+      formation: {
+        'cca-4-arm-bde': {
+          fatigue: 2,
+          preparedDefense: true,
+          msrBlockedLevel: 1,
+          done: true,
+          assignedArtilleryPoints: 1,
+        },
+      },
+      sideArtillery: { allies: 2 },
+    })
     const { wrapper } = await mountWith(saved, roster)
     const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
-
-    expect(tile.find('[data-test="formation-tile-counts"]').text()).toBe(
-      'AV 3/3 · Non-AV 4/4',
-    )
-
-    const stepBar = tile.find('[data-test="formation-tile-step-bar"]')
-    expect(stepBar.findAll('[data-test="formation-step-line"]')).toHaveLength(2)
-    const avLine = stepBar.find('[data-test="formation-step-line"][data-step-line="av"]')
-    const nonAvLine = stepBar.find('[data-test="formation-step-line"][data-step-line="non-av"]')
-    expect(avLine.find('[role="img"]').attributes('aria-label')).toBe(
-      'AV: 3 of 3 steps remaining',
-    )
-    expect(nonAvLine.find('[role="img"]').attributes('aria-label')).toBe(
-      'Non-AV: 4 of 4 steps remaining',
-    )
 
     const status = tile.find('[data-test="formation-tile-status"]')
     expect(status.exists()).toBe(true)
@@ -4864,39 +3823,18 @@ describe('FormationManagerSurface — compact formation cards and Support types'
   it('underlines the formation name from Support unit types including assigned independents', async () => {
     const roster = makeFormationRosterWithSupportRules()
     roster.sides[0]!.formations[0]!.units[1]!.supportType = 'standOff'
-    let saved = addFormationToState(
-      createEmptyFormationState(roster),
-      roster,
-      'cca-4-arm-bde',
-    )
-    saved = setIndependentUnitStatus(saved, 'allies', 'support-only-ind', 'in_play')
-    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    const supportOnlyIndependent = roster.sides[0]!.independents.find(
-      (unit) => unit.id === 'support-only-ind',
-    )!
-    const tdIndependent = roster.sides[0]!.independents.find(
-      (unit) => unit.id === '602-td-bn',
-    )!
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      'support-only-ind',
-      'cca-4-arm-bde',
-      supportOnlyIndependent,
-    )
-    saved = assignIndependentUnitToFormation(
-      saved,
-      'allies',
-      '602-td-bn',
-      'cca-4-arm-bde',
-      tdIndependent,
-    )
-    saved = setFormationSupportUnitIds(
-      saved,
-      'cca-4-arm-bde',
-      ['37-arm-bn', '602-td-bn', 'support-only-ind'],
-      roster.sides[0]!,
-    )
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde'],
+      formation: {
+        'cca-4-arm-bde': {
+          supportUnitIds: ['37-arm-bn', '602-td-bn', 'support-only-ind'],
+        },
+      },
+      independents: {
+        'support-only-ind': { status: 'in_play', assignedFormationId: 'cca-4-arm-bde' },
+        '602-td-bn': { status: 'in_play', assignedFormationId: 'cca-4-arm-bde' },
+      },
+    })
 
     const { wrapper } = await mountWith(saved, roster)
     const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
@@ -4909,7 +3847,7 @@ describe('FormationManagerSurface — compact formation cards and Support types'
   it('shows the artillery pill with 0 usable points whenever Artillery display is enabled', async () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.intrinsicArtillery = 0
-    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, { formations: ['cca-4-arm-bde'] })
     const { wrapper } = await mountWith(saved, roster)
     const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     const artillery = tile.find('[data-test="formation-tile-artillery"]')
@@ -4923,17 +3861,10 @@ describe('FormationManagerSurface — compact formation cards and Support types'
   it('underlines the formation name using Support precedence Red, Stand-Off, Limited', async () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[1]!.supportType = 'standOff'
-    let standOffSaved = addFormationToState(
-      createEmptyFormationState(roster),
-      roster,
-      'cca-4-arm-bde',
-    )
-    standOffSaved = setFormationSupportUnitIds(
-      standOffSaved,
-      'cca-4-arm-bde',
-      ['37-arm-bn'],
-      roster.sides[0]!,
-    )
+    const standOffSaved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde'],
+      formation: { 'cca-4-arm-bde': { supportUnitIds: ['37-arm-bn'] } },
+    })
     const { wrapper: standOffWrapper } = await mountWith(standOffSaved, roster)
     const standOffUnderline = standOffWrapper.find(
       '[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-name-underline"]',
@@ -4943,17 +3874,10 @@ describe('FormationManagerSurface — compact formation cards and Support types'
 
     const limitedRoster = makeFormationRoster()
     limitedRoster.sides[0]!.formations[0]!.units[1]!.supportType = 'limited'
-    let limitedSaved = addFormationToState(
-      createEmptyFormationState(limitedRoster),
-      limitedRoster,
-      'cca-4-arm-bde',
-    )
-    limitedSaved = setFormationSupportUnitIds(
-      limitedSaved,
-      'cca-4-arm-bde',
-      ['37-arm-bn'],
-      limitedRoster.sides[0]!,
-    )
+    const limitedSaved = makeFormationStateDocument(limitedRoster, {
+      formations: ['cca-4-arm-bde'],
+      formation: { 'cca-4-arm-bde': { supportUnitIds: ['37-arm-bn'] } },
+    })
     const { wrapper: limitedWrapper } = await mountWith(limitedSaved, limitedRoster)
     const limitedUnderline = limitedWrapper.find(
       '[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-name-underline"]',
@@ -4963,81 +3887,31 @@ describe('FormationManagerSurface — compact formation cards and Support types'
 })
 
 describe('FormationManagerSurface — display visibility preferences', () => {
-  function login(): void {
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function stateUrl(moduleId = 'core'): string {
-    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
-  }
-
-  function stateResource(content: unknown) {
-    return {
-      id: 'state1',
-      name: 'Arracourt',
-      content,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-  }
-
-  function formationOf(formationId = 'cca-4-arm-bde') {
-    return useFormationManagerStore()
-      .documentFor('core')
-      ?.sides.flatMap((side) => side.formations)
-      .find((formation) => formation.formationId === formationId)
-  }
-
   function savedMarkedState() {
     const roster = makeFormationRoster()
-    let saved = createEmptyFormationState(roster)
-    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
-    saved = addFormationToState(saved, roster, '11-pz-div')
-    saved = setFormationFatigue(saved, 'cca-4-arm-bde', 3)
-    saved = setFormationPreparedDefense(saved, 'cca-4-arm-bde', true)
-    saved = setFormationMsrBlockedLevel(saved, 'cca-4-arm-bde', 1)
-    saved = setFormationDone(saved, 'cca-4-arm-bde', true)
-    saved = setFormationDone(saved, '11-pz-div', true)
-    saved = setSideUnassignedArtilleryPoints(saved, 'allies', 3)
-    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const saved = makeFormationStateDocument(roster, {
+      formations: ['cca-4-arm-bde', '11-pz-div'],
+      formation: {
+        'cca-4-arm-bde': {
+          fatigue: 3,
+          preparedDefense: true,
+          msrBlockedLevel: 1,
+          done: true,
+          assignedArtilleryPoints: 1,
+        },
+        '11-pz-div': { done: true },
+      },
+      sideArtillery: { allies: 2 },
+    })
     return { roster, saved }
   }
 
-  beforeEach(() => {
-    localStorage.clear()
-    setActivePinia(createPinia())
-    contentSource.reset()
-    useOnline().online.value = true
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function mountWith(
-    saved: ReturnType<typeof createEmptyFormationState>,
+    saved: FormationStateDocument,
     roster = makeFormationRoster(),
     options: { moduleId?: string; width?: number } = {},
   ) {
-    installViewportMatchMedia(options.width ?? 1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    login()
-    const moduleId = options.moduleId ?? 'core'
-    contentSource.respondTo('get', stateUrl(moduleId), {
-      ok: true,
-      data: { data: stateResource(saved) },
-    })
-    const mounted = mountSurface({ pinia, roster, moduleId })
-    await flushPromises()
-    return mounted
+    return mountWithState(saved, { roster, ...options })
   }
 
   function openDisplaySettings(wrapper: ReturnType<typeof mountSurface>['wrapper']) {

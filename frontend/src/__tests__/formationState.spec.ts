@@ -9,15 +9,21 @@ import {
   clearDone,
   clearFormationSupport,
   createEmptyFormationState,
+  createFormationFolder,
+  deleteFormationFolder,
   deriveDeadPoolForSide,
   findFormationState,
+  formationFolderSummary,
+  formationsInFolder,
   formationStepSegments,
   formationStepTotals,
   formationUsableArtilleryPoints,
   loadFormationState,
   parseFormationStateDocument,
   removeFormationFromState,
+  renameFormationFolder,
   serializeFormationState,
+  setFormationFolder,
   setFormationDone,
   setFormationFatigue,
   setFormationMsrBlockedLevel,
@@ -43,6 +49,7 @@ describe('formation state', () => {
 
     const state = createEmptyFormationState(roster)
 
+    expect(state.roster).not.toBe(roster)
     expect(state).toEqual({
       version: 3,
       roster,
@@ -102,6 +109,7 @@ describe('formation state', () => {
         ],
       },
     ])
+    expect(next.sides[0]?.formations[0]?.folder).toBeNull()
     expect(next.sides[1]?.formations).toEqual([])
     expect(formationStepTotals(findFormationState(next, 'cca-4-arm-bde')!.formation, roster.sides[0]!.formations[0]!))
       .toEqual({
@@ -1362,6 +1370,12 @@ describe('formation state document serialization and tolerant loading', () => {
     ['missing version', { sides: [] }, 'missing-version', 'could not be loaded'],
     ['version 1 state', { version: 1, sides: [] }, 'unsupported-version', 'version 1'],
     ['version 2 state', { version: 2, sides: [] }, 'unsupported-version', 'version 2'],
+    [
+      'malformed roster snapshot',
+      { version: 3, roster: { id: 'broken' }, sides: [] },
+      'malformed',
+      'roster snapshot',
+    ],
   ])('starts empty with a warning when saved content is %s', (_label, content, reason, warningText) => {
     const roster = makeFormationRoster()
 
@@ -1378,6 +1392,56 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(result.loadable).toBe(true)
     expect(result.warning).toBeNull()
     expect(result.document).toEqual(fullDocument())
+  })
+
+  it('defaults saved units missing a status field to in play', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 3,
+      roster: makeFormationRoster(),
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              units: [{ unitId: '10-arm-inf-bn', steps: 2 }],
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(result.document.sides[0]?.formations[0]?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'in_play', steps: 2 },
+      { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+    ])
+  })
+
+  it('uses the embedded snapshot as authoritative rather than the active roster', () => {
+    const activeRoster = makeFormationRoster()
+    const savedRoster = makeFormationRoster()
+    savedRoster.id = 'saved-roster'
+    savedRoster.name = 'Saved Snapshot'
+    savedRoster.sides[0]!.formations[0]!.name = 'Snapshot Formation'
+    savedRoster.sides[0]!.formations[0]!.units[0]!.steps = 5
+    savedRoster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    savedRoster.sides[0]!.formations[0]!.units[0]!.supportType = 'limited'
+    const saved = addFormationToState(
+      createEmptyFormationState(savedRoster),
+      savedRoster,
+      'cca-4-arm-bde',
+    )
+
+    const loaded = loadFormationState(activeRoster, serializeFormationState(saved))
+
+    expect(loaded.loadable).toBe(true)
+    expect(loaded.warning).toBeNull()
+    expect(loaded.document.roster).toEqual(savedRoster)
+    expect(loaded.document.roster.sides[0]?.formations[0]?.units[0]?.supportType).toBe('limited')
+    expect(loaded.document.sides[0]?.formations[0]?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'in_play', steps: 5 },
+      { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+    ])
   })
 
   it('uses defaults when optional fields are missing', () => {
@@ -2680,5 +2744,197 @@ describe('Support rule tolerant loading', () => {
 
     expect(result.document.sides[0]?.formations[0]?.supportUnitIds).toEqual(['37-arm-bn'])
     expect(result.warning).toContain('10-arm-inf-bn')
+  })
+})
+
+describe('formation folders', () => {
+  function stateWithTwoAlliedFormations() {
+    const roster = makeFormationRoster()
+    let state = createEmptyFormationState(roster)
+    state = addFormationToState(state, roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '35-inf-div')
+    return { roster, state }
+  }
+
+  function alliesFolders(state: ReturnType<typeof createEmptyFormationState>) {
+    return state.sides.find((side) => side.id === 'allies')?.folders
+  }
+
+  it('creates folders with unique non-empty trimmed names in order and rejects invalid input', () => {
+    const { state } = stateWithTwoAlliedFormations()
+
+    let next = createFormationFolder(state, 'allies', '  Reserve  ')
+    next = createFormationFolder(next, 'allies', 'Vanguard')
+    next = createFormationFolder(next, 'germans', 'Defense')
+    expect(alliesFolders(next)).toEqual(['Reserve', 'Vanguard'])
+    expect(next.sides[1]?.folders).toEqual(['Defense'])
+    expect(alliesFolders(state)).toEqual([])
+
+    expect(createFormationFolder(next, 'allies', 'Reserve')).toBe(next)
+    expect(createFormationFolder(next, 'allies', '   ')).toBe(next)
+    expect(createFormationFolder(next, 'allies', '')).toBe(next)
+    expect(createFormationFolder(next, 'missing', 'Reserve')).toBe(next)
+  })
+
+  it('renames folder memberships while preserving folder order and rejects conflicts', () => {
+    const { state } = stateWithTwoAlliedFormations()
+    let next = createFormationFolder(state, 'allies', 'Reserve')
+    next = createFormationFolder(next, 'allies', 'Vanguard')
+    next = setFormationFolder(next, 'cca-4-arm-bde', 'Reserve')
+    next = setFormationFolder(next, '35-inf-div', 'Vanguard')
+
+    const renamed = renameFormationFolder(next, 'allies', 'Reserve', 'Line')
+    expect(alliesFolders(renamed)).toEqual(['Line', 'Vanguard'])
+    expect(renamed.sides[0]?.formations.map((formation) => formation.folder)).toEqual([
+      'Line',
+      'Vanguard',
+    ])
+    expect(renameFormationFolder(next, 'allies', 'Reserve', 'Vanguard')).toBe(next)
+    expect(renameFormationFolder(next, 'allies', 'Reserve', '  ')).toBe(next)
+    expect(renameFormationFolder(next, 'allies', 'Missing', 'Other')).toBe(next)
+    expect(renameFormationFolder(next, 'allies', 'Reserve', 'Reserve')).toBe(next)
+    expect(renameFormationFolder(next, 'missing', 'Reserve', 'Other')).toBe(next)
+  })
+
+  it('deletes a folder, moves its formations to Unfiled, and keeps empty folders until deleted', () => {
+    const { state } = stateWithTwoAlliedFormations()
+    let next = createFormationFolder(state, 'allies', 'Reserve')
+    next = createFormationFolder(next, 'allies', 'Empty')
+    next = setFormationFolder(next, 'cca-4-arm-bde', 'Reserve')
+
+    const deleted = deleteFormationFolder(next, 'allies', 'Reserve')
+    expect(alliesFolders(deleted)).toEqual(['Empty'])
+    expect(deleted.sides[0]?.formations[0]?.folder).toBeNull()
+    expect(deleteFormationFolder(next, 'allies', 'Missing')).toBe(next)
+    expect(deleteFormationFolder(next, 'missing', 'Reserve')).toBe(next)
+
+    const deletedEmpty = deleteFormationFolder(deleted, 'allies', 'Empty')
+    expect(alliesFolders(deletedEmpty)).toEqual([])
+  })
+
+  it('assigns and unassigns formations while tolerating unknown targets', () => {
+    const { state } = stateWithTwoAlliedFormations()
+    const next = createFormationFolder(state, 'allies', 'Reserve')
+
+    const assigned = setFormationFolder(next, 'cca-4-arm-bde', 'Reserve')
+    expect(assigned.sides[0]?.formations[0]?.folder).toBe('Reserve')
+    expect(next.sides[0]?.formations[0]?.folder).toBeNull()
+    expect(setFormationFolder(assigned, 'cca-4-arm-bde', 'Reserve')).toBe(assigned)
+    expect(setFormationFolder(assigned, 'cca-4-arm-bde', 'Missing')).toBe(assigned)
+    expect(setFormationFolder(assigned, 'missing', 'Reserve')).toBe(assigned)
+
+    const unassigned = setFormationFolder(assigned, 'cca-4-arm-bde', null)
+    expect(unassigned.sides[0]?.formations[0]?.folder).toBeNull()
+    expect(setFormationFolder(assigned, 'cca-4-arm-bde', null)).not.toBe(assigned)
+
+    const removed = removeFormationFromState(assigned, 'cca-4-arm-bde')
+    expect(removed.sides[0]?.folders).toEqual(['Reserve'])
+    const readded = addFormationToState(removed, makeFormationRoster(), 'cca-4-arm-bde')
+    expect(readded.sides[0]?.formations[0]?.folder).toBeNull()
+  })
+
+  it('computes folder assignment and summary counts including Unfiled and assigned independents', () => {
+    const roster = makeFormationRoster()
+    let state = createEmptyFormationState(roster)
+    state = addFormationToState(state, roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '35-inf-div')
+    state = createFormationFolder(state, 'allies', 'Spearhead')
+    state = createFormationFolder(state, 'allies', 'Empty')
+    state = setFormationFolder(state, 'cca-4-arm-bde', 'Spearhead')
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = assignIndependentUnitToFormation(
+      state,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      roster.sides[0]!.independents[0]!,
+    )
+
+    const rosterSide = roster.sides[0]!
+    const side = state.sides[0]!
+    expect(formationsInFolder(side, 'Spearhead').map((formation) => formation.formationId)).toEqual([
+      'cca-4-arm-bde',
+    ])
+    expect(formationsInFolder(side, null).map((formation) => formation.formationId)).toEqual([
+      '35-inf-div',
+    ])
+
+    // CCA: 2 in-play intrinsic units plus assigned 602; 10 non-AV 4/4 + 37 AV 3/3 + 602 AV 3/3.
+    expect(formationFolderSummary(rosterSide, side, 'Spearhead')).toEqual({
+      folder: 'Spearhead',
+      formationCount: 1,
+      unitCount: 3,
+      steps: 10,
+      startingSteps: 10,
+      av: { steps: 6, startingSteps: 6 },
+      nonAv: { steps: 4, startingSteps: 4 },
+    })
+    // 35: 1 in-play intrinsic unit, 1/137 non-AV 6/6.
+    expect(formationFolderSummary(rosterSide, side, null)).toEqual({
+      folder: null,
+      formationCount: 1,
+      unitCount: 1,
+      steps: 6,
+      startingSteps: 6,
+      av: { steps: 0, startingSteps: 0 },
+      nonAv: { steps: 6, startingSteps: 6 },
+    })
+    expect(formationFolderSummary(rosterSide, side, 'Empty')).toEqual({
+      folder: 'Empty',
+      formationCount: 0,
+      unitCount: 0,
+      steps: 0,
+      startingSteps: 0,
+      av: { steps: 0, startingSteps: 0 },
+      nonAv: { steps: 0, startingSteps: 0 },
+    })
+  })
+
+  it('loads folders tolerantly, defaults missing optional fields, and warns on malformed entries', () => {
+    const roster = makeFormationRoster()
+    const result = loadFormationState(roster, {
+      version: 3,
+      roster,
+      sides: [
+        {
+          id: 'allies',
+          folders: [' Reserve ', 'Reserve', '', 'Vanguard', 3],
+          formations: [
+            { formationId: 'cca-4-arm-bde', folder: 'Vanguard' },
+            { formationId: '35-inf-div', folder: 'Unknown' },
+          ],
+        },
+        {
+          id: 'germans',
+          formations: [{ formationId: '11-pz-div', folder: ['A', 'B'] }],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.folders).toEqual(['Reserve', 'Vanguard'])
+    expect(result.document.sides[0]?.formations.map((formation) => formation.folder)).toEqual([
+      'Vanguard',
+      null,
+    ])
+    expect(result.document.sides[1]?.folders).toEqual([])
+    expect(result.document.sides[1]?.formations[0]?.folder).toBeNull()
+    expect(result.warning).toContain('duplicate folder "Reserve"')
+    expect(result.warning).toContain('Unknown')
+    expect(result.warning).toContain('duplicate folder assignment')
+  })
+
+  it('defaults missing folder fields to none', () => {
+    const roster = makeFormationRoster()
+    const result = loadFormationState(roster, {
+      version: 3,
+      roster,
+      sides: [{ id: 'allies', formations: [{ formationId: 'cca-4-arm-bde' }] }],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.warning).toBeNull()
+    expect(result.document.sides[0]?.folders).toEqual([])
+    expect(result.document.sides[0]?.formations[0]?.folder).toBeNull()
   })
 })

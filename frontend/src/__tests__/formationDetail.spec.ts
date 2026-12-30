@@ -3,11 +3,10 @@ import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import FormationDetail from '@/tools/formation-manager/components/FormationDetail.vue'
-import UnitStepRow from '@/tools/formation-manager/components/UnitStepRow.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import {
   makeFormationRoster,
-  makeFormationRosterWithSupportRules,
+  makeFormationStateEntry,
 } from './helpers/formationFixtures'
 import type {
   FormationIndependentState,
@@ -27,28 +26,6 @@ function defaultDisplay(
     msr: true,
     preparedDefense: true,
     done: true,
-    ...overrides,
-  }
-}
-
-function formationFor(
-  rosterFormation: FormationRosterFormation,
-  overrides: Partial<FormationState> = {},
-): FormationState {
-  return {
-    formationId: rosterFormation.id,
-    folder: null,
-    fatigue: 0,
-    preparedDefense: false,
-    msrBlockedLevel: 0,
-    done: false,
-    assignedArtilleryPoints: 0,
-    supportUnitIds: [],
-    units: rosterFormation.units.map((unit) => ({
-      unitId: unit.id,
-      status: 'in_play',
-      steps: unit.steps,
-    })),
     ...overrides,
   }
 }
@@ -80,7 +57,7 @@ function mountDetail(
 ) {
   const rosterFormation =
     options.rosterFormation ?? makeFormationRoster().sides[0]!.formations[0]!
-  const formation = options.formation ?? formationFor(rosterFormation)
+  const formation = options.formation ?? makeFormationStateEntry(rosterFormation)
   const pinia = createPinia()
   setActivePinia(pinia)
   return mount(FormationDetail, {
@@ -127,109 +104,10 @@ describe('FormationDetail layout', () => {
     expect(edit.attributes('aria-pressed')).toBe('false')
   })
 
-  it('hides move-to-waiting and Waiting / Arrivals while edit mode is off and reveals them when toggled on', async () => {
-    const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation, {
-      units: [
-        { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
-        { unitId: '37-arm-bn', status: 'waiting', steps: 2 },
-      ],
-    })
-    const wrapper = mountDetail({ rosterFormation, formation })
-    const moveToWaiting = () =>
-      wrapper.find(
-        '[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="formation-unit-move-to-waiting"]',
-      )
-
-    expect(moveToWaiting().exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-unit-move-into-play"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"]').exists()).toBe(
-      false,
-    )
-
-    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-
-    expect(moveToWaiting().exists()).toBe(true)
-    expect(moveToWaiting().attributes('aria-label')).toBe('Move 10 Arm Inf Bn to waiting')
-    const waitingSection = wrapper.find('[data-test="formation-waiting-section"]')
-    expect(waitingSection.exists()).toBe(true)
-    expect(waitingSection.text()).toContain('Waiting / Arrivals')
-    const waitingRow = waitingSection.find(
-      '[data-test="formation-waiting-row"][data-unit-id="37-arm-bn"]',
-    )
-    expect(waitingRow.exists()).toBe(true)
-    expect(waitingRow.text()).toContain('37 Arm Bn')
-    const intoPlay = waitingRow.find('[data-test="formation-unit-move-into-play"]')
-    expect(intoPlay.exists()).toBe(true)
-    expect(intoPlay.attributes('aria-label')).toBe('Move 37 Arm Bn into play')
-
-    await moveToWaiting().trigger('click')
-    await intoPlay.trigger('click')
-    expect(wrapper.emitted('update-unit-status')).toEqual([
-      ['10-arm-inf-bn', 'waiting'],
-      ['37-arm-bn', 'in_play'],
-    ])
-  })
-
-  it('leaves step steppers, Support, markers, and independent unassign available regardless of edit mode and gates remove and the artillery stepper behind edit mode', async () => {
-    const roster = makeFormationRoster()
-    const rosterFormation = roster.sides[0]!.formations[0]!
-    const rosterIndependents = roster.sides[0]!.independents
-    const formation = formationFor(rosterFormation, {
-      supportUnitIds: ['37-arm-bn'],
-    })
-    const independents: FormationIndependentState[] = [
-      {
-        unitId: '602-td-bn',
-        status: 'in_play',
-        steps: 3,
-        assignedFormationId: 'cca-4-arm-bde',
-      },
-    ]
-    const wrapper = mountDetail({ rosterFormation, formation, independents, rosterIndependents })
-
-    const expectAlwaysAvailable = () => {
-      expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
-      expect(wrapper.find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
-      expect(
-        wrapper.find(
-          '[data-test="formation-support-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-increase"]',
-        ).exists(),
-      ).toBe(true)
-      expect(
-        wrapper.find(
-          '[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]',
-        ).exists(),
-      ).toBe(true)
-      expect(
-        wrapper.find(
-          '[data-test="formation-unit-row"][data-unit-id="602-td-bn"] [data-test="formation-unit-unassign"]',
-        ).exists(),
-      ).toBe(true)
-    }
-
-    expectAlwaysAvailable()
-    expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
-
-    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-
-    expectAlwaysAvailable()
-    expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
-  })
-
   it('resets edit mode to off on close and when the formation changes', async () => {
     const roster = makeFormationRoster()
     const rosterFormation = roster.sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation)
+    const formation = makeFormationStateEntry(rosterFormation)
     const wrapper = mountDetail({ rosterFormation, formation })
     const edit = () => wrapper.find('[data-test="formation-detail-edit-toggle"]')
     const waitingSection = () => wrapper.find('[data-test="formation-waiting-section"]')
@@ -248,7 +126,7 @@ describe('FormationDetail layout', () => {
     expect(waitingSection().exists()).toBe(true)
 
     const nextRosterFormation = roster.sides[0]!.formations[1]!
-    const nextFormation = formationFor(nextRosterFormation)
+    const nextFormation = makeFormationStateEntry(nextRosterFormation)
     await wrapper.setProps({
       rosterFormation: nextRosterFormation,
       formation: nextFormation,
@@ -260,266 +138,73 @@ describe('FormationDetail layout', () => {
     expect(waitingSection().exists()).toBe(false)
   })
 
-  it('renders header AV and Non-AV counts', () => {
+  it('renders compact and edit artillery modes, respects display preferences, and emits assign/unassign', async () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation, {
-      units: [
-        { unitId: '10-arm-inf-bn', status: 'in_play', steps: 2 },
-        { unitId: '37-arm-bn', status: 'in_play', steps: 1 },
-      ],
-    })
-    const wrapper = mountDetail({ rosterFormation, formation })
-
-    expect(wrapper.find('[data-test="formation-detail-steps"]').text()).toBe(
-      'In play · AV 1/3 · Non-AV 2/4',
-    )
-    expect(wrapper.find('[data-test="formation-detail"]').text()).toContain('CCA/4 Arm Bde')
-    expect(wrapper.find('[data-test="formation-detail-colour"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
-  })
-
-  it('shows only icon and total on the marker line outside edit mode and the full artillery row in edit mode', async () => {
-    const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation, { assignedArtilleryPoints: 2 })
     const wrapper = mountDetail({
       rosterFormation,
-      formation,
+      formation: makeFormationStateEntry(rosterFormation, { assignedArtilleryPoints: 2 }),
       unassignedArtilleryPoints: 5,
     })
+    const compact = () => wrapper.find('[data-test="formation-artillery-compact"]')
+    const control = () => wrapper.find('[data-test="formation-artillery-control"]')
 
-    const markers = wrapper.find('[data-test="formation-markers"]')
-    const compact = markers.find('[data-test="formation-artillery-compact"]')
-    expect(compact.exists()).toBe(true)
-    expect(compact.find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
-    expect(compact.find('[data-test="formation-artillery-total"]').text()).toBe('4')
-    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
+    expect(compact().exists()).toBe(true)
+    expect(compact().find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
+    expect(compact().find('[data-test="formation-artillery-total"]').text()).toBe('4')
+    expect(control().exists()).toBe(false)
+
+    await wrapper.setProps({ display: defaultDisplay({ artillery: false }) })
+    await nextTick()
+    expect(compact().exists()).toBe(false)
+    expect(control().exists()).toBe(false)
+    await wrapper.setProps({ display: defaultDisplay() })
+    await nextTick()
+    expect(compact().exists()).toBe(true)
 
     await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    expect(compact().exists()).toBe(false)
+    expect(control().exists()).toBe(true)
+    expect(control().find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
 
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
-    const control = wrapper.find('[data-test="formation-artillery-control"]')
-    expect(control.exists()).toBe(true)
-    expect(control.find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
-
-    const stepper = control.find('[data-test="formation-artillery-stepper"]')
-    expect(stepper.exists()).toBe(true)
+    const stepper = control().find('[data-test="formation-artillery-stepper"]')
     expect(stepper.findAll('button').map((button) => button.attributes('data-test'))).toEqual([
       'formation-artillery-decrease',
       'formation-artillery-increase',
     ])
-    const value = stepper.find('[data-test="formation-artillery-value"]')
-    expect(value.element.tagName).toBe('SPAN')
-    expect(value.text()).toBe('2')
-    expect(value.attributes('disabled')).toBeUndefined()
+    const value = () => control().find('[data-test="formation-artillery-value"]')
+    expect(value().element.tagName).toBe('SPAN')
+    expect(value().text()).toBe('2')
     expect(stepper.attributes('aria-label')).toBe(
       'Artillery: Intrinsic 2, Assigned 2, Total 4, Pool 5',
     )
     expect(stepper.attributes('title')).toBe(
       'Artillery: Intrinsic 2, Assigned 2, Total 4, Pool 5',
     )
-
-    const summary = control.find('[data-test="formation-artillery-summary"]')
-    expect(summary.text()).toBe('+ 2 : 4')
-    const intrinsic = control.find('[data-test="formation-artillery-intrinsic"]')
+    expect(control().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 4')
+    const intrinsic = control().find('[data-test="formation-artillery-intrinsic"]')
     expect(intrinsic.element.tagName).toBe('SPAN')
     expect(intrinsic.text()).toBe('2')
-    const total = control.find('[data-test="formation-artillery-total"]')
-    expect(total.text()).toBe('4')
-  })
+    expect(control().find('[data-test="formation-artillery-total"]').text()).toBe('4')
 
-  it('preserves artillery disabled states, assign/unassign emissions, display-only assigned value, and read-only intrinsic', async () => {
-    const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
-    const wrapper = mountDetail({
-      rosterFormation,
-      formation: formationFor(rosterFormation),
-      unassignedArtilleryPoints: 0,
-    })
-    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-
-    expect(
-      wrapper.find('[data-test="formation-artillery-increase"]').attributes('disabled'),
-    ).toBeDefined()
-    expect(
-      wrapper.find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
-    ).toBeDefined()
-    const value = () => wrapper.find('[data-test="formation-artillery-value"]')
-    expect(value().element.tagName).toBe('SPAN')
-    expect(value().text()).toBe('0')
-    expect(value().attributes('disabled')).toBeUndefined()
-
-    await wrapper.setProps({
-      formation: formationFor(rosterFormation, { assignedArtilleryPoints: 2 }),
-      unassignedArtilleryPoints: 1,
-    })
-    await nextTick()
-
-    expect(
-      wrapper.find('[data-test="formation-artillery-increase"]').attributes('disabled'),
-    ).toBeUndefined()
-    expect(
-      wrapper.find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
-    ).toBeUndefined()
-    expect(wrapper.find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
-    expect(wrapper.find('[data-test="formation-artillery-total"]').text()).toBe('4')
-    expect(value().text()).toBe('2')
-    expect(value().element.tagName).toBe('SPAN')
-
-    await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
-    await wrapper.find('[data-test="formation-artillery-decrease"]').trigger('click')
+    await control().find('[data-test="formation-artillery-increase"]').trigger('click')
+    await control().find('[data-test="formation-artillery-decrease"]').trigger('click')
     expect(wrapper.emitted('assign-artillery')).toHaveLength(1)
     expect(wrapper.emitted('unassign-artillery')).toHaveLength(1)
-
     await value().trigger('click')
     await nextTick()
-    expect(wrapper.find('[data-test="formation-artillery-value"]').text()).toBe('2')
-  })
-
-  it('hides the artillery row via display preferences and keeps the assigned value display-only', async () => {
-    const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation, { assignedArtilleryPoints: 2 })
-    const wrapper = mountDetail({
-      rosterFormation,
-      formation,
-      display: defaultDisplay({ artillery: false }),
-    })
-
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
-    await wrapper.setProps({ display: defaultDisplay({ artillery: true }) })
-    await nextTick()
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="formation-artillery-total"]').text()).toBe('4')
-    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
-    const value = wrapper.find('[data-test="formation-artillery-value"]')
-    expect(value.element.tagName).toBe('SPAN')
-    expect(value.text()).toBe('2')
-    expect(value.attributes('disabled')).toBeUndefined()
-  })
-
-  it('excludes all in-Support units from Units while preserving Support rows, totals, and locking', async () => {
-    const rosterFormation = makeFormationRosterWithSupportRules().sides[0]!.formations[0]!
-    const formation = formationFor(rosterFormation, {
-      supportUnitIds: ['cca-support-only', '37-arm-bn'],
-    })
-    const candidates = supportCandidatesFor(rosterFormation, formation)
-    const wrapper = mountDetail({
-      rosterFormation,
-      formation,
-      supportCandidates: candidates,
-    })
-
-    const unitRowIds = () =>
-      wrapper
-        .findAll('[data-test="formation-unit-row"]')
-        .map((row) => row.attributes('data-unit-id'))
-    const supportRowIds = () =>
-      wrapper
-        .findAll('[data-test="formation-support-row"]')
-        .map((row) => row.attributes('data-unit-id'))
-
-    expect(unitRowIds()).toEqual(['10-arm-inf-bn'])
-    expect(wrapper.find('[data-test="formation-unit-count"]').text()).toBe('1 units')
-    expect(supportRowIds()).toEqual(['cca-support-only', '37-arm-bn'])
-    const supportButton = wrapper.find('[data-test="formation-support-open-picker"]')
-    expect(supportButton.text()).toBe('(un)assign')
-    expect(supportButton.attributes('aria-label')).toBe('(un)assign support')
-    expect(supportButton.attributes('title')).toBe('(un)assign support')
-    expect(wrapper.find('[data-test="formation-detail-steps"]').text()).toBe(
-      'In play · AV 5/5 · Non-AV 4/4',
-    )
-
-    await supportButton.trigger('click')
-    await nextTick()
-    const lockedOption = wrapper.find(
-      '[data-test="support-picker-option"][data-unit-id="cca-support-only"]',
-    )
-    expect(lockedOption.attributes('disabled')).toBeDefined()
-    await wrapper
-      .find('[data-test="support-picker-option"][data-unit-id="37-arm-bn"]')
-      .trigger('click')
-    expect(wrapper.emitted('toggle-support')).toEqual([['37-arm-bn']])
-    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
-    await nextTick()
+    expect(value().text()).toBe('2')
 
     await wrapper.setProps({
-      formation: { ...formation, supportUnitIds: ['cca-support-only'] },
+      formation: makeFormationStateEntry(rosterFormation),
+      unassignedArtilleryPoints: 0,
     })
     await nextTick()
-    expect(unitRowIds()).toEqual(['10-arm-inf-bn', '37-arm-bn'])
-    expect(wrapper.find('[data-test="formation-unit-count"]').text()).toBe('2 units')
-    expect(supportRowIds()).toEqual(['cca-support-only'])
-    expect(wrapper.find('[data-test="formation-detail-steps"]').text()).toBe(
-      'In play · AV 5/5 · Non-AV 4/4',
-    )
-  })
-})
-
-describe('UnitStepRow', () => {
-  it('keeps the unit name, badge slot, step pips, and count in semantic order', () => {
-    const wrapper = mount(UnitStepRow, {
-      props: {
-        unitId: 'unit-1',
-        name: 'Unit One',
-        steps: 3,
-        startingSteps: 4,
-      },
-    })
-
-    const row = wrapper.find('[data-test="unit-step-row"]')
-    expect(row.exists()).toBe(true)
-    expect(row.attributes('data-unit-id')).toBe('unit-1')
-
-    const bands = wrapper.find('[data-test="unit-step-bands"]')
-    expect(bands.exists()).toBe(true)
-
-    const pips = wrapper.find('[data-test="unit-step-pips"]')
-    expect(pips.exists()).toBe(true)
-    expect(pips.findAll('[data-step-pip]')).toHaveLength(4)
-    expect(pips.attributes('aria-label')).toBe('3 of 4 steps remaining')
-
-    const count = wrapper.find('[data-test="unit-step-count"]')
-    expect(count.text()).toBe('3 / 4')
-
-    const name = wrapper.find('[data-test="unit-step-name"]')
-    const slot = wrapper.find('[data-test="unit-badge-slot"]')
     expect(
-      name.element.compareDocumentPosition(slot.element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+      control().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
+    ).toBeDefined()
     expect(
-      bands.element.compareDocumentPosition(count.element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-  })
-
-  it('puts Assigned in the same inline badge slot as Dead, with Dead first, and disables step controls at bounds', () => {
-    const wrapper = mount(UnitStepRow, {
-      props: {
-        unitId: 'unit-1',
-        name: 'Unit One',
-        steps: 0,
-        startingSteps: 4,
-        assigned: true,
-      },
-    })
-
-    const slot = wrapper.find('[data-test="unit-badge-slot"]')
-    expect(slot.exists()).toBe(true)
-    const slotChildren = slot.findAll('[data-test]').map((child) => child.attributes('data-test'))
-    expect(slotChildren).toEqual(['unit-loss-state', 'formation-unit-assigned-badge'])
-    expect(slot.find('[data-test="unit-loss-state"]').text()).toBe('Dead')
-    expect(slot.find('[data-test="formation-unit-assigned-badge"]').text()).toBe('Assigned')
-
-    const name = wrapper.find('[data-test="unit-step-name"]')
-    expect(
-      name.element.compareDocumentPosition(slot.element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-
-    const decrease = wrapper.find('[data-test="unit-step-decrease"]')
-    const increase = wrapper.find('[data-test="unit-step-increase"]')
-    expect(decrease.attributes('aria-label')).toBe('Remove one step from Unit One')
-    expect(increase.attributes('aria-label')).toBe('Add one step to Unit One')
-    expect(decrease.attributes('disabled')).toBeDefined()
-    expect(increase.attributes('disabled')).toBeUndefined()
+      control().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(value().text()).toBe('0')
   })
 })

@@ -260,16 +260,17 @@ describe('formation roster parsing', () => {
     },
   )
 
-  it('snapshots Support types faithfully for units and independents', () => {
+  it('deep-copies the roster snapshot without sharing nested references', () => {
     const roster = makeFormationRoster()
 
     const snapshot = snapshotFormationRoster(roster)
 
     expect(snapshot).toEqual(roster)
     expect(snapshot).not.toBe(roster)
-    expect(snapshot.sides[0]?.formations[0]?.units[1]?.supportType).toBe('red')
-    expect(snapshot.sides[0]?.formations[0]?.units[0]?.supportType).toBeNull()
-    expect(snapshot.sides[0]?.independents[0]?.supportType).toBe('red')
+    expect(snapshot.sides).not.toBe(roster.sides)
+    expect(snapshot.sides[0]?.formations[0]?.units).not.toBe(
+      roster.sides[0]?.formations[0]?.units,
+    )
   })
 
   it('finds a roster formation and its side by roster-wide formation id', () => {

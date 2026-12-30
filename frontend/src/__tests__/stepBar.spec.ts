@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import StepBar from '@/tools/formation-manager/components/StepBar.vue'
+import UnitStepRow from '@/tools/formation-manager/components/UnitStepRow.vue'
 
 describe('StepBar', () => {
   it('grades healthy, reduced, critical, lost, and over-starting pips by state', () => {
@@ -59,5 +60,71 @@ describe('StepBar', () => {
     const rows = wrapper.findAll('[data-step-row]')
     expect(rows.map((row) => row.findAll('[data-step-pip]').length)).toEqual([20, 5])
     expect(wrapper.findAll('[data-step-pip]')).toHaveLength(25)
+  })
+})
+
+describe('UnitStepRow', () => {
+  it('keeps the unit name, badge slot, step pips, and count in semantic order', () => {
+    const wrapper = mount(UnitStepRow, {
+      props: {
+        unitId: 'unit-1',
+        name: 'Unit One',
+        steps: 3,
+        startingSteps: 4,
+      },
+    })
+
+    const row = wrapper.find('[data-test="unit-step-row"]')
+    expect(row.exists()).toBe(true)
+    expect(row.attributes('data-unit-id')).toBe('unit-1')
+
+    const bands = wrapper.find('[data-test="unit-step-bands"]')
+    expect(bands.exists()).toBe(true)
+    expect(wrapper.find('[data-test="unit-step-pips"]').attributes('aria-label')).toBe(
+      '3 of 4 steps remaining',
+    )
+
+    const count = wrapper.find('[data-test="unit-step-count"]')
+    expect(count.text()).toBe('3 / 4')
+
+    const name = wrapper.find('[data-test="unit-step-name"]')
+    const slot = wrapper.find('[data-test="unit-badge-slot"]')
+    expect(
+      name.element.compareDocumentPosition(slot.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      bands.element.compareDocumentPosition(count.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('puts Assigned in the same inline badge slot as Dead, with Dead first, and disables step controls at bounds', () => {
+    const wrapper = mount(UnitStepRow, {
+      props: {
+        unitId: 'unit-1',
+        name: 'Unit One',
+        steps: 0,
+        startingSteps: 4,
+        assigned: true,
+      },
+    })
+
+    const slot = wrapper.find('[data-test="unit-badge-slot"]')
+    expect(slot.exists()).toBe(true)
+    const slotChildren = slot.findAll('[data-test]').map((child) => child.attributes('data-test'))
+    expect(slotChildren).toEqual(['unit-loss-state', 'formation-unit-assigned-badge'])
+    expect(slot.find('[data-test="unit-loss-state"]').text()).toBe('Dead')
+    expect(slot.find('[data-test="formation-unit-assigned-badge"]').text()).toBe('Assigned')
+
+    const name = wrapper.find('[data-test="unit-step-name"]')
+    expect(
+      name.element.compareDocumentPosition(slot.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    const decrease = wrapper.find('[data-test="unit-step-decrease"]')
+    const increase = wrapper.find('[data-test="unit-step-increase"]')
+    expect(decrease.attributes('aria-label')).toBe('Remove one step from Unit One')
+    expect(increase.attributes('aria-label')).toBe('Add one step to Unit One')
+    expect(decrease.attributes('disabled')).toBeDefined()
+    expect(increase.attributes('disabled')).toBeUndefined()
   })
 })

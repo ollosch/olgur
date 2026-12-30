@@ -1,5 +1,15 @@
 import type { GameDatum } from '@/types/domain'
-import type { FormationRoster } from '@/tools/formation-manager/types'
+import type {
+  FormationIndependentState,
+  FormationRoster,
+  FormationRosterFormation,
+  FormationState,
+  FormationStateDocument,
+} from '@/tools/formation-manager/types'
+import {
+  addFormationToState,
+  createEmptyFormationState,
+} from '@/tools/formation-manager/lib/formationState'
 import { makeGameDatum } from './fakeContentSource'
 
 export function makeFormationRoster(): FormationRoster {
@@ -148,6 +158,75 @@ export function makeFormationRosterWithSupportRules(): FormationRoster {
   roster.sides[1]!.independents[0]!.hasAv = true
   roster.sides[1]!.independents[0]!.supportType = 'red'
   return roster
+}
+
+export function makeSupportCapableRoster(): FormationRoster {
+  const roster = makeFormationRoster()
+  roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+  roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
+  return roster
+}
+
+export function makeFormationStateEntry(
+  rosterFormation: FormationRosterFormation,
+  overrides: Partial<FormationState> = {},
+): FormationState {
+  return {
+    formationId: rosterFormation.id,
+    folder: null,
+    fatigue: 0,
+    preparedDefense: false,
+    msrBlockedLevel: 0,
+    done: false,
+    assignedArtilleryPoints: 0,
+    supportUnitIds: [],
+    units: rosterFormation.units.map((unit) => ({
+      unitId: unit.id,
+      status: 'in_play',
+      steps: unit.steps,
+    })),
+    ...overrides,
+  }
+}
+
+export interface FormationStateFixtureOptions {
+  formations?: string[]
+  formation?: Record<string, Partial<FormationState>>
+  independents?: Record<string, Partial<FormationIndependentState>>
+  folders?: Record<string, string[]>
+  folderAssignments?: Record<string, string | null>
+  sideArtillery?: Record<string, number>
+}
+
+export function makeFormationStateDocument(
+  roster = makeFormationRoster(),
+  options: FormationStateFixtureOptions = {},
+): FormationStateDocument {
+  let document = createEmptyFormationState(roster)
+  for (const formationId of options.formations ?? []) {
+    document = addFormationToState(document, roster, formationId)
+  }
+  for (const side of document.sides) {
+    for (const formation of side.formations) {
+      const overrides = options.formation?.[formation.formationId]
+      if (overrides) Object.assign(formation, overrides)
+    }
+    for (const independent of side.independents) {
+      const overrides = options.independents?.[independent.unitId]
+      if (overrides) Object.assign(independent, overrides)
+    }
+    const folders = options.folders?.[side.id]
+    if (folders) side.folders = [...folders]
+    const sideArtillery = options.sideArtillery?.[side.id]
+    if (sideArtillery !== undefined) side.unassignedArtilleryPoints = sideArtillery
+  }
+  for (const [formationId, folder] of Object.entries(options.folderAssignments ?? {})) {
+    const formation = document.sides
+      .flatMap((side) => side.formations)
+      .find((entry) => entry.formationId === formationId)
+    if (formation) formation.folder = folder
+  }
+  return document
 }
 
 export function makeFormationDatum(
