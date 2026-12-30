@@ -3,12 +3,14 @@ import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
 
 export function useGlobalShortcuts(): void {
   const shortcutStore = useShortcutStore()
   const panelStore = useLeftPanelStore()
   const contentStore = useContentStore()
   const gameDataPanel = useGameDataPanelStore()
+  const searchRegistry = useSearchToolRegistry()
 
   function isFocusInInput(): boolean {
     const el = document.activeElement
@@ -17,10 +19,15 @@ export function useGlobalShortcuts(): void {
     return tag === 'input' || tag === 'textarea' || (el as HTMLElement).isContentEditable
   }
 
+  function toggleTree(): void {
+    if (panelStore.toggleTab('tree')) panelStore.treeActivatedTick++
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
-    // Ctrl+K — open overlay
+    // Ctrl/Cmd+K — open Super Search in all scope
     if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
       if (isFocusInInput()) return
+      if (shortcutStore.modalCount > 0) return
       e.preventDefault()
       shortcutStore.openSearch('all')
       return
@@ -46,8 +53,9 @@ export function useGlobalShortcuts(): void {
       return
     }
 
-    if (shortcutStore.shortcutsBlocked) return
+    if (shortcutStore.modalCount > 0) return
 
+    // Scope shortcuts may switch an already-open overlay's scope.
     switch (e.key) {
       case 'f':
         e.preventDefault()
@@ -57,17 +65,24 @@ export function useGlobalShortcuts(): void {
         e.preventDefault()
         shortcutStore.openSearch('index')
         break
-      case 'b':
-        e.preventDefault()
-        panelStore.toggleTab('bookmarks')
-        break
-      case 'h':
-        e.preventDefault()
-        panelStore.toggleTab('history')
-        break
       case 't':
         e.preventDefault()
-        if (panelStore.toggleTab('tree')) panelStore.treeActivatedTick++
+        shortcutStore.openSearch('tables-tools')
+        break
+      case 'u':
+        if (!searchRegistry.availableIntents().includes('units')) return
+        e.preventDefault()
+        shortcutStore.openSearch('units')
+        break
+      // Panel shortcuts stay blocked while the search overlay is open.
+      case 'b':
+      case 'c':
+      case 'h':
+        if (shortcutStore.overlayOpen) return
+        e.preventDefault()
+        if (e.key === 'b') panelStore.toggleTab('bookmarks')
+        else if (e.key === 'c') toggleTree()
+        else panelStore.toggleTab('history')
         break
     }
   }

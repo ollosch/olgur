@@ -3001,7 +3001,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     })
     const panelStore = useLeftPanelStore(pinia)
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
     await flushPromises()
     await nextTick()
 
@@ -3073,6 +3073,78 @@ describe('SystemView — left hover overlay through the real header', () => {
     expect(shortcutStore.searchScope).toBe('all')
   })
 
+  it('opens tables-tools with t, all with Ctrl/Cmd+K, and switches an open overlay scope', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
+    const shortcutStore = useShortcutStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await flushPromises()
+    expect(shortcutStore.overlayOpen).toBe(true)
+    expect(shortcutStore.searchScope).toBe('tables-tools')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
+    await flushPromises()
+    expect(shortcutStore.overlayOpen).toBe(true)
+    expect(shortcutStore.searchScope).toBe('index')
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+    )
+    await flushPromises()
+    expect(shortcutStore.overlayOpen).toBe(true)
+    expect(shortcutStore.searchScope).toBe('all')
+
+    shortcutStore.overlayOpen = false
+    await flushPromises()
+    expect(shortcutStore.searchScope).toBe('all')
+  })
+
+  it('no-ops u when no active provider declares the unit intent', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
+    const shortcutStore = useShortcutStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true }))
+    await flushPromises()
+
+    expect(shortcutStore.overlayOpen).toBe(false)
+    expect(shortcutStore.searchScope).toBe('all')
+  })
+
+  it('opens the units scope with u when the Tank Tool provides units', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeGameDatum('vehicle-panther', {
+          module_id: 'core',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'PzKpfw V Panther',
+          content: makeVehicleContent({
+            id: 'vehicle-panther',
+            name: 'PzKpfw V Panther',
+          }) as unknown as Record<string, unknown>,
+        }),
+      ],
+    })
+    const pinia = createPinia()
+    await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
+    const shortcutStore = useShortcutStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true }))
+    await flushPromises()
+
+    expect(shortcutStore.overlayOpen).toBe(true)
+    expect(shortcutStore.searchScope).toBe('units')
+  })
+
   it('toggles the Tree shortcut closed without requesting a new tree activation', async () => {
     installViewportMatchMedia(600)
     mockSystemLoad()
@@ -3080,19 +3152,19 @@ describe('SystemView — left hover overlay through the real header', () => {
     await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
     const panelStore = useLeftPanelStore(pinia)
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
     await flushPromises()
     expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.activeTab).toBe('tree')
     expect(panelStore.treeActivatedTick).toBe(1)
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
     await flushPromises()
     await nextTick()
     expect(panelStore.panelOpen).toBe(false)
     expect(panelStore.treeActivatedTick).toBe(1)
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
     await flushPromises()
     expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.treeActivatedTick).toBe(2)

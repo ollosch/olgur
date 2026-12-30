@@ -184,7 +184,7 @@ watch(
 )
 
 // ---------------------------------------------------------------------------
-// Tree tab focus: expand ancestors of selected rule when 't' shortcut fires
+// Tree tab focus: expand ancestors of selected rule when the 'c' shortcut fires
 // ---------------------------------------------------------------------------
 
 watch(

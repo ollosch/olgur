@@ -67,7 +67,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
   const pendingFocusRuleId = ref<string | null>(null)
 
   /**
-   * Incremented each time the `t` shortcut fires. Watched by SystemView to
+   * Incremented each time the `c` shortcut fires. Watched by SystemView to
    * expand ancestors of the selected rule before setting pendingFocusRuleId.
    */
   const treeActivatedTick = ref(0)
